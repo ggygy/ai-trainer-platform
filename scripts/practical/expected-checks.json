@@ -1,0 +1,104 @@
+{
+  "_comment": "代码题运行核对项（人工整理）。每项在某个单元格的输出（cell）或结果文件（file）里定位一行文字（text），核对行上的数值（value，容差 tol；decimals = 官方口径「小数点后 N 位正确」）。全部取值 = 参考答案实跑基线，并与官方预期结果核对过。由 build-expected.ts 对照 expected.raw.json 自检后合并进 src/data/practicalExpected.json。",
+  "1.1.1": [
+    { "cell": 1, "text": "高风险患者数量", "value": 413 },
+    { "cell": 1, "text": "低风险患者数量", "value": 587 },
+    { "cell": 1, "text": "高风险患者占比", "value": 0.413, "tol": 0.001 },
+    { "cell": 2, "label": "肥胖区间患者数", "text": "肥胖", "value": 477 },
+    { "cell": 2, "label": "偏瘦区间患者数", "text": "偏瘦", "value": 144 },
+    { "cell": 2, "label": "正常区间患者数", "text": "正常", "value": 209 },
+    { "cell": 2, "label": "超重区间患者数", "text": "超重", "value": 170 },
+    { "cell": 3, "label": "≤25岁患者数", "text": "≤25岁", "value": 127 },
+    { "cell": 3, "label": "＞65岁患者数", "text": "＞65岁", "value": 319 }
+  ],
+  "1.1.2": [
+    { "cell": 1, "label": "Humidity 数量 / 平均值", "text": "Humidity", "value": [2065, 48.978302], "tol": 0.01 },
+    { "cell": 1, "label": "Temperature 数量 / 平均值", "text": "Temperature", "value": [2005, 49.847153], "tol": 0.01 },
+    { "cell": 2, "label": "Field1 湿度 / 温度平均值", "text": "Field1", "value": [49.036008, 50.482617], "tol": 0.01 },
+    { "cell": 2, "label": "Field3 湿度 / 温度平均值", "text": "Field3", "value": [49.583266, 48.761804], "tol": 0.01 },
+    { "cell": 3, "text": "异常值数量", "value": 1011 }
+  ],
+  "1.1.3": [
+    { "cell": 1, "label": "Age 缺失值", "text": "Age", "value": 1 },
+    { "cell": 1, "label": "Income 缺失值", "text": "Income", "value": 1 },
+    { "cell": 1, "pattern": "重复值统计:\\s*(\\d+)", "value": 0 }
+  ],
+  "1.1.4": [
+    { "cell": 2, "label": "Clothing 用户数", "text": "Clothing", "value": 214 },
+    { "cell": 2, "label": "Food 用户数", "text": "Food", "value": 197 },
+    { "cell": 2, "label": "Books 用户数", "text": "Books", "value": 173 },
+    { "cell": 2, "label": "女性平均购买金额（标准化后）", "text": "Female", "value": -0.001367, "tol": 0.01 },
+    { "cell": 2, "label": "18-25 岁用户数", "text": "18-25", "value": 167 },
+    { "cell": 2, "label": "65+ 岁用户数", "text": "65+", "value": 100 }
+  ],
+  "1.1.5": [
+    { "cell": 2, "label": "Accident 次数", "text": "Accident", "value": 229 },
+    { "cell": 2, "label": "Traffic Jam 次数", "text": "Traffic Jam", "value": 218 },
+    { "cell": 2, "label": "Breakdown 次数", "text": "Breakdown", "value": 204 },
+    { "cell": 2, "label": "女性平均车速 / 行驶距离 / 行驶时间", "text": "Female", "value": [105.13082, 487.476718, 359.628355], "tol": 0.01 },
+    { "cell": 2, "label": "65+ 岁驾驶员数", "text": "65+", "value": 73 }
+  ],
+  "2.1.1": [
+    { "cell": 0, "label": "清洗前 displacement 缺失值", "pattern": "检查缺失值:[\\s\\S]*?displacement\\s+(\\d+)", "value": 3 },
+    { "cell": 0, "label": "清洗前 horsepower 缺失值", "pattern": "检查缺失值:[\\s\\S]*?horsepower\\s+(\\d+)", "value": 1 },
+    { "cell": 0, "label": "清洗后缺失值（应全为 0）", "pattern": "检查清洗后的缺失值:[\\s\\S]*?horsepower\\s+(\\d+)", "value": 0 }
+  ],
+  "2.1.2": [{ "cell": 0, "label": "处理后数据行数 / 删除的行数", "text": "处理后数据行数", "value": [305, 13] }],
+  "2.1.3": [
+    { "cell": 0, "text": "删除的重复行数", "value": 3 },
+    { "cell": 0, "text": "训练数据形状", "value": 61105 },
+    { "cell": 0, "text": "测试数据形状", "value": 15277 }
+  ],
+  "2.1.4": [
+    { "cell": 0, "label": "原始数据行数", "text": "RangeIndex", "value": 5440 },
+    { "cell": 0, "text": "删除的重复行数", "value": 2 }
+  ],
+  "2.1.5": [{ "cell": 0, "label": "原始数据行数", "text": "RangeIndex", "value": 551 }],
+  "2.2.1": [
+    { "cell": 0, "text": "模型准确率", "value": 0.94, "decimals": 1 },
+    { "cell": 0, "text": "重新采样后的模型准确率", "value": 0.76, "decimals": 1 },
+    { "file": "2.2.1_report.txt", "label": "Logistic · 类别 0 的 precision / recall / f1 / support", "pattern": "^\\s*0\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)\\s+(\\d+)", "value": [0.95, 0.99, 0.97, 26779], "decimals": 1 },
+    { "file": "2.2.1_report.txt", "label": "Logistic · 类别 1 的 precision / recall / f1 / support", "pattern": "^\\s*1\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)\\s+(\\d+)", "value": [0.55, 0.15, 0.24, 1737], "decimals": 1 },
+    { "file": "2.2.1_report.txt", "label": "Logistic · accuracy", "text": "accuracy", "value": [0.94, 28516], "decimals": 1 },
+    { "file": "2.2.1_report_xg.txt", "label": "重采样后 · 类别 0 的 precision / recall / f1 / support", "pattern": "^\\s*0\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)\\s+(\\d+)", "value": [0.98, 0.76, 0.85, 26779], "decimals": 1 },
+    { "file": "2.2.1_report_xg.txt", "label": "重采样后 · 类别 1 的 precision / recall / f1 / support", "pattern": "^\\s*1\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)\\s+(\\d+)", "value": [0.17, 0.75, 0.27, 1737], "decimals": 1 },
+    { "file": "2.2.1_report_xg.txt", "label": "重采样后 · accuracy", "text": "accuracy", "value": [0.76, 28516], "decimals": 1 }
+  ],
+  "2.2.2": [
+    { "file": "2.2.2_report.txt", "text": "训练集得分", "value": 0.826001578671067, "decimals": 3 },
+    { "file": "2.2.2_report.txt", "text": "测试集得分", "value": 0.7901500386760345, "decimals": 3 },
+    { "file": "2.2.2_report_rf.txt", "label": "随机森林 · 训练集得分", "text": "训练集得分", "value": 0.9810268451478168, "decimals": 3 },
+    { "file": "2.2.2_report_rf.txt", "label": "随机森林 · 测试集得分", "text": "测试集得分", "value": 0.8862980350298553, "decimals": 3 }
+  ],
+  "2.2.3": [
+    { "file": "2.2.3_report.txt", "text": "训练集得分", "value": 0.12387053768702816, "decimals": 3 },
+    { "file": "2.2.3_report.txt", "text": "测试集得分", "value": -0.09219954290443844, "decimals": 3 },
+    { "file": "2.2.3_report.txt", "text": "均方误差(MSE)", "value": 109.76692738027478, "decimals": 3 },
+    { "file": "2.2.3_report.txt", "text": "决定系数(R^2)", "value": -0.09219954290443844, "decimals": 3 },
+    { "file": "2.2.3_report_xgb.txt", "text": "XGBoost训练集得分", "value": 0.12619709968566895, "decimals": 3 },
+    { "file": "2.2.3_report_xgb.txt", "text": "XGBoost测试集得分", "value": -0.09105539321899414, "decimals": 3 },
+    { "file": "2.2.3_report_xgb.txt", "text": "XGBoost均方误差(MSE)", "value": 109.65193176269531, "decimals": 3 },
+    { "file": "2.2.3_report_xgb.txt", "text": "XGBoost决定系数(R^2)", "value": -0.09105539321899414, "decimals": 3 }
+  ],
+  "2.2.4": [
+    { "file": "2.2.4_report.txt", "text": "均方误差", "value": 0.02467956371342614, "decimals": 3 },
+    { "file": "2.2.4_report.txt", "text": "决定系数", "value": 0.18477828249843975, "decimals": 3 },
+    { "file": "2.2.4_report_xgb.txt", "label": "XGBoost · 均方误差", "text": "均方误差", "value": 0.020172953605651855, "decimals": 3 },
+    { "file": "2.2.4_report_xgb.txt", "label": "XGBoost · 决定系数", "text": "决定系数", "value": 0.33364176750183105, "decimals": 3 }
+  ],
+  "2.2.5": [
+    { "file": "2.2.5_report.txt", "text": "均方误差", "value": 8096170.758224316, "decimals": 3 },
+    { "file": "2.2.5_report.txt", "text": "平均绝对误差", "value": 2421.827880665033, "decimals": 3 },
+    { "file": "2.2.5_report.txt", "text": "决定系数", "value": -0.1541458336017123, "decimals": 3 }
+  ],
+  "3.2.1": [
+    { "cell": 0, "label": "Top-1 类别 tusker 的概率", "text": "tusker", "value": 0.9312325716018677, "tol": 0.01 },
+    { "cell": 0, "label": "Top-2 类别 Indian elephant 的概率", "text": "Indian elephant", "value": 0.06786011904478073, "tol": 0.01 }
+  ],
+  "3.2.2": [{ "cell": 0, "text": "Predicted class", "value": 8 }],
+  "3.2.3": [{ "cell": 0, "text": "Predicted emotion: surprise" }],
+  "3.2.4": [{ "cell": 0, "label": "daisy 的置信度（%）", "text": "daisy", "value": 96.41, "tol": 0.5 }],
+  "3.2.5": [
+    { "cell": 0, "label": "检出的人脸数", "text": "sum", "value": 4 }
+  ]
+}

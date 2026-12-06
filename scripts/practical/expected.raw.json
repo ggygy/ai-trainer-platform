@@ -1,0 +1,534 @@
+{
+ "meta": {
+  "source": "scripts/practical/capture-expected.py：参考答案填好的官方模板在本机 Python 的实跑结果",
+  "python": "3.13.11",
+  "packages": {
+   "pandas": "3.0.6",
+   "numpy": "2.5.3",
+   "sklearn": "1.9.1",
+   "matplotlib": "3.11.2",
+   "scipy": "1.18.1",
+   "joblib": "1.6.0",
+   "PIL": "12.3.0",
+   "cv2": "5.0.0",
+   "xgboost": "3.4.1",
+   "seaborn": "0.13.2",
+   "imblearn": "0.14.2",
+   "openpyxl": "3.1.5",
+   "onnxruntime": "1.31.0"
+  },
+  "capturedAt": "2026-12-07 00:02"
+ },
+ "runs": {
+  "1.1.1": {
+   "ok": true,
+   "seconds": 1.4,
+   "cells": [
+    {
+     "stdout": "",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    },
+    {
+     "stdout": "高风险患者数量: 413\n低风险患者数量: 587\n高风险患者占比: 0.413\n低风险患者占比: 0.587\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    },
+    {
+     "stdout": "BMI区间中高风险患者的比例和患者数:\nBMIRange\n偏瘦    0.444444\n正常    0.406699\n超重    0.388235\n肥胖    0.415094\nName: RiskLevel, dtype: float64\nBMIRange\n肥胖    477\n正常    209\n超重    170\n偏瘦    144\nName: count, dtype: int64\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    },
+    {
+     "stdout": "年龄区间中高风险患者的比例和患者数:\nAgeRange\n≤25岁      0.456693\n26-35岁    0.398496\n36-45岁    0.386364\n46-55岁    0.444444\n56-65岁    0.401575\n＞65岁      0.401254\nName: RiskLevel, dtype: float64\nAgeRange\n＞65岁      319\n46-55岁    162\n26-35岁    133\n36-45岁    132\n≤25岁      127\n56-65岁    127\nName: count, dtype: int64\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [],
+   "fileHeads": {},
+   "fileRows": {},
+   "error": null
+  },
+  "1.1.2": {
+   "ok": true,
+   "seconds": 1.4,
+   "cells": [
+    {
+     "stdout": "",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    },
+    {
+     "stdout": "传感器数据数量和平均值:\n              count       mean\nSensorType                    \nHumidity       2065  48.978302\nLight          1950  49.439011\nSoilMoisture   1951  49.325119\nSoilPH         2029  49.865460\nTemperature    2005  49.847153\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    },
+    {
+     "stdout": "每个位置的温度和湿度数据平均值:\nSensorType   Humidity  Temperature\nLocation                          \nField1      49.036008    50.482617\nField2      47.379411    49.874282\nField3      49.583266    48.761804\nField4      49.955498    50.241608\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    },
+    {
+     "stdout": "异常值数量: 1011\n数据清洗完成，已保存为 'cleaned_sensor_data.csv'\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "cleaned_sensor_data.csv"
+   ],
+   "fileHeads": {},
+   "fileRows": {
+    "cleaned_sensor_data.csv": 10000
+   },
+   "error": null
+  },
+  "1.1.3": {
+   "ok": true,
+   "seconds": 1.4,
+   "cells": [
+    {
+     "stdout": "",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    },
+    {
+     "stdout": "缺失值统计:\nCustomerID            0\nName                  0\nAge                   1\nIncome                1\nLoanAmount            0\nLoanTerm              0\nCreditScore           0\nDefault               0\nTransactionHistory    0\ndtype: int64\n重复值统计:\n0\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    },
+    {
+     "stdout": "数据合理性检查:\n       is_age_valid is_income_valid is_loan_amount_valid  \\\ncount          1000            1000                 1000   \nunique            2               2                    2   \ntop            True            True                 True   \nfreq            999             999                  796   \n\n       is_credit_score_valid is_valid  \ncount                   1000     1000  \nunique                     1        2  \ntop                     True     True  \nfreq                    1000      795  \n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    },
+    {
+     "stdout": "数据清洗完成，已保存为 'cleaned_credit_data.csv'\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "cleaned_credit_data.csv"
+   ],
+   "fileHeads": {},
+   "fileRows": {
+    "cleaned_credit_data.csv": 795
+   },
+   "error": null
+  },
+  "1.1.4": {
+   "ok": true,
+   "seconds": 1.4,
+   "cells": [
+    {
+     "stdout": "数据采集完成，已加载到DataFrame中\n   UserID UserName  Age  Gender    Location   LastLogin  PurchaseAmount  \\\n0       1   User_1   62  Female  Location_1  2023-06-10             118   \n1       2   User_2   65  Female  Location_2  2023-08-14             466   \n2       3   User_3   18    Male  Location_3  2023-02-17             869   \n3       4   User_4   21  Female  Location_4  2023-03-14             486   \n4       5   User_5   21    Male  Location_5  2023-07-26             753   \n\n  PurchaseCategory  ReviewScore LoginFrequency  \n0         Clothing            3        Monthly  \n1      Electronics            4         Weekly  \n2    Home & Garden            3         Weekly  \n3            Books            2         Weekly  \n4    Home & Garden            1        Monthly  \n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    },
+    {
+     "stdout": "数据清洗完成，已保存为 'cleaned_user_behavior_data.csv'\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    },
+    {
+     "stdout": "每个购买类别的用户数:\n PurchaseCategory\nClothing         214\nElectronics      213\nHome & Garden    203\nFood             197\nBooks            173\nName: count, dtype: int64\n不同性别的平均购买金额:\n Gender\nFemale   -0.001367\nMale      0.001458\nName: PurchaseAmount, dtype: float64\n不同年龄段的用户数:\n AgeGroup\n18-25    167\n26-35    175\n36-45    191\n46-55    191\n56-65    176\n65+      100\nName: count, dtype: int64\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "cleaned_user_behavior_data.csv"
+   ],
+   "fileHeads": {},
+   "fileRows": {
+    "cleaned_user_behavior_data.csv": 1000
+   },
+   "error": null
+  },
+  "1.1.5": {
+   "ok": true,
+   "seconds": 1.4,
+   "cells": [
+    {
+     "stdout": "数据采集完成，已加载到DataFrame中\n   VehicleID DriverName  Age Gender  Speed  TravelDistance   TravelTime  \\\n0          1   Driver_1   62   Male     17             242   854.117647   \n1          2   Driver_2   65   Male    128             438   205.312500   \n2          3   Driver_3   18   Male    167             792   284.550898   \n3          4   Driver_4   21   Male     38             999  1577.368421   \n4          5   Driver_5   21   Male    193             364   113.160622   \n\n  TrafficEvent  \n0       Normal  \n1     Accident  \n2    Breakdown  \n3  Traffic Jam  \n4    Breakdown  \n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    },
+    {
+     "stdout": "数据清洗完成，已保存为 'cleaned_vehicle_traffic_data.csv'\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    },
+    {
+     "stdout": "不合理的数据:\n Empty DataFrame\nColumns: [VehicleID, DriverName, Age, Gender, Speed, TravelDistance, TravelTime, TrafficEvent]\nIndex: []\n每种交通事件的发生次数:\n TrafficEvent\nAccident       229\nNormal         227\nTraffic Jam    218\nBreakdown      204\nName: count, dtype: int64\n不同性别的平均车速、行驶距离和行驶时间:\n              Speed  TravelDistance  TravelTime\nGender                                        \nFemale  105.130820      487.476718  359.628355\nMale    108.918033      477.932084  359.134097\n不同年龄段的驾驶员数:\n AgeGroup\n46-55    172\n36-45    169\n56-65    159\n26-35    154\n18-25    151\n65+       73\nName: count, dtype: int64\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "cleaned_vehicle_traffic_data.csv"
+   ],
+   "fileHeads": {},
+   "fileRows": {
+    "cleaned_vehicle_traffic_data.csv": 878
+   },
+   "error": null
+  },
+  "2.1.1": {
+   "ok": true,
+   "seconds": 1.9,
+   "cells": [
+    {
+     "stdout": "数据集的前五行:\n    mpg  cylinders  displacement horsepower  weight  acceleration  model year  \\\n0  18.0        8.0           NaN        130  3504.0          12.0        70.0   \n1  15.0        8.0         350.0        165  3693.0          11.5        70.0   \n2  18.0        8.0         318.0        150  3436.0          11.0        70.0   \n3  16.0        8.0         304.0        150  3433.0          12.0        70.0   \n4  17.0        8.0         302.0        140  3449.0          10.5        70.0   \n\n   origin                   car name  \n0       1  chevrolet chevelle malibu  \n1       1          buick skylark 320  \n2       1         plymouth satellite  \n3       1              amc rebel sst  \n4       1                ford torino  \nmpg             float64\ncylinders       float64\ndisplacement    float64\nhorsepower          str\nweight          float64\nacceleration    float64\nmodel year      float64\norigin            int64\ncar name            str\ndtype: object\n\n检查缺失值:\nmpg             0\ncylinders       1\ndisplacement    3\nhorsepower      1\nweight          2\nacceleration    1\nmodel year      1\norigin          0\ncar name        0\ndtype: int64\nfloat64\n\n检查清洗后的缺失值:\nmpg             0\ncylinders       0\ndisplacement    0\nhorsepower      0\nweight          0\nacceleration    0\nmodel year      0\norigin          0\ncar name        0\ndtype: int64\n\n清洗后的数据已保存到 2.1.1_cleaned_data.csv\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "2.1.1_cleaned_data.csv"
+   ],
+   "fileHeads": {},
+   "fileRows": {
+    "2.1.1_cleaned_data.csv": 382
+   },
+   "error": null
+  },
+  "2.1.2": {
+   "ok": true,
+   "seconds": 2.0,
+   "cells": [
+    {
+     "stdout": "   序号  所用时间  1.您的性别○男性   ○女性  2.您的年级○大一   ○大二   ○大三   ○大四  \\\n0   1  130秒                1                          2.0   \n1   2   82秒                1                          2.0   \n2   3  230秒                1                          2.0   \n3   4   96秒                1                          2.0   \n4   6  157秒                1                          2.0   \n\n   3.您的生源地○农村   ○城镇（乡镇）   ○地县级城市  ○省会城市及直辖市  \\\n0                                       2.0   \n1                                       3.0   \n2                                       3.0   \n3                                       2.0   \n4                                       1.0   \n\n   4.您的月生活费○≦1,000元   ○1,001-2,000元   ○2,001-3,000元   ○≧3,001元  \\\n0                                                2.0             \n1                                                2.0             \n2                                                2.0             \n3                                                2.0             \n4                                                2.0             \n\n   5.您进行过绿色低碳的相关生活方式吗?  6.您觉得“低碳”，与你的生活关系密切吗？  7.低碳生活是否会成为未来的主流生活方式？  \\\n0                  1.0                    1.0                    1.0   \n1                  1.0                    1.0                    2.0   \n2                  1.0                    1.0                    2.0   \n3                  2.0                    2.0                    2.0   \n4                  1.0                    1.0                    2.0   \n\n   8.您是否认为低碳生活会提高您的生活质量？  ...  我有足够知识进行低碳生活  14.我打算以后…—减少使用一次性产品  合理处理生活中的废弃物  \\\n0                      2  ...             5                    4            4   \n1                      2  ...             4                    4            3   \n2                      3  ...             3                    4            5   \n3                      2  ...             2                    2            5   \n4                      2  ...             4                    5            5   \n\n   在日常生活中会进行垃圾分类  尽可能劝说周围的人进行低碳生活  15.日常生活中，我会......—对垃圾进行分类  重复利用废旧物品  \\\n0              3                3                          3         4   \n1              4                5                          4         3   \n2              3                3                          3         4   \n3              2                2                          2         2   \n4              5                5                          5         5   \n\n   避免使用一次性产品  劝说周围的人进行低碳生活  低碳行为积极性  \n0          4             3        0  \n1          4             4        0  \n2          3             3        0  \n3          2             2        0  \n4          4             3        0  \n\n[5 rows x 41 columns]\n处理后数据行数: 305, 删除的行数: 13\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "2.1.2_cleaned_data.csv"
+   ],
+   "fileHeads": {},
+   "fileRows": {
+    "2.1.2_cleaned_data.csv": 275
+   },
+   "error": null
+  },
+  "2.1.3": {
+   "ok": true,
+   "seconds": 2.8,
+   "cells": [
+    {
+     "stdout": "   Unnamed: 0  SeriousDlqin2yrs  RevolvingUtilizationOfUnsecuredLines  age  \\\n0           1                 1                              0.766127   45   \n1           2                 0                              0.957151   40   \n2           3                 0                              0.658180   38   \n3           4                 0                              0.233810   30   \n4           5                 0                              0.907239   49   \n\n   NumberOfTime30-59DaysPastDueNotWorse  DebtRatio  MonthlyIncome  \\\n0                                     2   0.802982           9120   \n1                                     0   0.121876           2600   \n2                                     1   0.085113           3042   \n3                                     0   0.036050           3300   \n4                                     1   0.024926          63588   \n\n   NumberOfOpenCreditLinesAndLoans  NumberOfTimes90DaysLate  \\\n0                               13                        0   \n1                                4                        0   \n2                                2                        1   \n3                                5                        0   \n4                                7                        0   \n\n   NumberRealEstateLoansOrLines  NumberOfTime60-89DaysPastDueNotWorse  \\\n0                             6                                     0   \n1                             0                                     0   \n2                             0                                     0   \n3                             0                                     0   \n4                             1                                     0   \n\n   NumberOfDependents  \n0                   2  \n1                   1  \n2                   0  \n3                   0  \n4                   0  \n删除的重复行数: 3\n训练数据形状: (61105, 11)\n测试数据形状: (15277, 11)\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "2.1.3_cleaned_data.csv"
+   ],
+   "fileHeads": {},
+   "fileRows": {
+    "2.1.3_cleaned_data.csv": 76382
+   },
+   "error": null
+  },
+  "2.1.4": {
+   "ok": true,
+   "seconds": 1.9,
+   "cells": [
+    {
+     "stdout": "病人ID        int64\n年龄          int64\n性别            str\n地区            str\n就诊日期          str\n疾病类型          str\n诊断日期          str\n疾病严重程度        str\n治疗方案          str\n治疗结果          str\n药物名称          str\n药物分类          str\n用药剂量          str\n用药时长          str\n检查项目          str\n检查结果      float64\n参考范围          str\n体重        float64\n身高        float64\n吸烟情况          str\n饮酒情况          str\n遗传病史          str\ndtype: object\n<class 'pandas.DataFrame'>\nRangeIndex: 5440 entries, 0 to 5439\nData columns (total 22 columns):\n #   Column  Non-Null Count  Dtype  \n---  ------  --------------  -----  \n 0   病人ID    5440 non-null   int64  \n 1   年龄      5440 non-null   int64  \n 2   性别      5440 non-null   str    \n 3   地区      5438 non-null   str    \n 4   就诊日期    5439 non-null   str    \n 5   疾病类型    5440 non-null   str    \n 6   诊断日期    5429 non-null   str    \n 7   疾病严重程度  5439 non-null   str    \n 8   治疗方案    5438 non-null   str    \n 9   治疗结果    5437 non-null   str    \n 10  药物名称    5438 non-null   str    \n 11  药物分类    5438 non-null   str    \n 12  用药剂量    5436 non-null   str    \n 13  用药时长    5438 non-null   str    \n 14  检查项目    5435 non-null   str    \n 15  检查结果    5437 non-null   float64\n 16  参考范围    5439 non-null   str    \n 17  体重      5437 non-null   float64\n 18  身高      5439 non-null   float64\n 19  吸烟情况    5437 non-null   str    \n 20  饮酒情况    5439 non-null   str    \n 21  遗传病史    5440 non-null   str    \ndtypes: float64(3), int64(2), str(17)\nmemory usage: 935.1 KB\nNone\n病人ID       0\n年龄         0\n性别         0\n地区         2\n就诊日期       1\n疾病类型       0\n诊断日期      11\n疾病严重程度     1\n治疗方案       2\n治疗结果       3\n药物名称       2\n药物分类       2\n用药剂量       4\n用药时长       2\n检查项目       5\n检查结果       3\n参考范围       1\n体重         3\n身高         1\n吸烟情况       3\n饮酒情况       1\n遗传病史       0\ndtype: int64\n    患者ID  年龄 性别  地区       就诊日期 疾病类型       诊断日期 疾病严重程度  治疗方案  治疗结果  ...  用药剂量  \\\n0  20413  45  女  重庆 2023-04-04   感冒 2023-04-25    不严重    放疗  病情稳定  ...  每周一次   \n1  27375  38  女  深圳 2023-03-12   哮喘 2022-12-10    不严重    化疗    康复  ...  10毫克   \n2  93406  27  女  武汉 2022-11-19   哮喘 2022-10-23    不严重  物理疗法    好转  ...  每日2次   \n3  59255  87  男  成都 2022-10-30   骨折 2022-12-14     中度    放疗  病情稳定  ...  每周一次   \n4  52488  24  男  北京 2022-09-22  糖尿病 2022-07-10    不严重  药物治疗    好转  ...  饭后服用   \n\n  用药时长  检查项目   检查结果 参考范围     体重     身高  吸烟情况  饮酒情况 遗传病史  \n0  2个月   尿常规  105.0   正常   67.0  184.0     是    偶尔    是  \n1   1周    血压  140.0   正常   43.0  140.0    戒烟    戒酒    是  \n2   长期  核磁共振  175.0   未知   91.0  199.0     否    偶尔  不清楚  \n3   1周   胆固醇  157.0   正常   79.0  165.0     是    戒酒    是  \n4   3天   胆固醇   70.0   未知  119.0  158.0    戒烟     是  不清楚  \n\n[5 rows x 22 columns]\n               患者ID           年龄                        就诊日期  \\\ncount   2707.000000  2707.000000                        2707   \nmean   54772.932397    49.381234  2022-10-19 05:50:01.551533   \nmin    10012.000000     1.000000         2022-06-18 00:00:00   \n25%    31891.500000    25.000000         2022-08-07 00:00:00   \n50%    54527.000000    48.000000         2022-10-07 00:00:00   \n75%    76802.500000    74.000000         2022-12-17 12:00:00   \nmax    99965.000000   100.000000         2023-06-18 00:00:00   \nstd    26021.158215    28.614318                         NaN   \n\n                             诊断日期         检查结果           体重           身高  \\\ncount                        2707  2705.000000  2705.000000  2706.000000   \nmean   2023-02-16 13:39:44.484669   124.300555    80.757856   169.778271   \nmin           2022-06-22 00:00:00    50.000000    40.000000   140.000000   \n25%           2022-12-18 00:00:00    87.000000    61.000000   155.000000   \n50%           2023-03-01 00:00:00   124.000000    81.000000   170.000000   \n75%           2023-04-28 00:00:00   161.000000   101.000000   185.000000   \nmax           2023-06-18 00:00:00   200.000000   120.000000   200.000000   \nstd                           NaN    43.446248    23.363655    17.600611   \n\n              诊断延迟           病程  \ncount  2707.000000  2707.000000  \nmean    120.326191   562.430735  \nmin       0.000000   441.000000  \n25%      48.000000   492.000000  \n50%     106.000000   550.000000  \n75%     183.000000   623.000000  \nmax     357.000000   802.000000  \nstd      86.129346    84.133081  \n删除的重复行数: 2\n     患者ID        年龄 性别  地区       就诊日期 疾病类型       诊断日期 疾病严重程度  治疗方案  治疗结果  ...  \\\n0   20413  0.444444  女  重庆 2023-04-04   感冒 2023-04-25    不严重    放疗  病情稳定  ...   \n3   59255  0.868687  男  成都 2022-10-30   骨折 2022-12-14     中度    放疗  病情稳定  ...   \n5   66021  0.333333  男  深圳 2022-11-03  高血压 2023-04-16    不严重    化疗    康复  ...   \n7   21594  0.111111  男  杭州 2022-08-07  糖尿病 2023-05-19     轻度  物理疗法  病情稳定  ...   \n10  14858  0.767677  女  广州 2022-08-18  高血压 2022-11-28     严重  手术治疗  病情稳定  ...   \n\n    检查项目   检查结果 参考范围      体重        身高  吸烟情况 饮酒情况  遗传病史   诊断延迟     病程  \n0    尿常规  105.0   正常  0.3375  0.733333     是   偶尔     是   21.0  495.0  \n3    胆固醇  157.0   正常  0.4875  0.416667     是   戒酒     是   45.0  627.0  \n5   核磁共振  126.0   偏高  0.9375  0.983333     否   偶尔     否  164.0  504.0  \n7    尿常规   91.0   正常  0.4250  0.900000     否    否     否  285.0  471.0  \n10    血压   98.0   偏低  0.6250  0.116667     否    是     否  102.0  643.0  \n\n[5 rows x 24 columns]\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "2.1.4_cleaned_data.csv"
+   ],
+   "fileHeads": {},
+   "fileRows": {
+    "2.1.4_cleaned_data.csv": 2705
+   },
+   "error": null
+  },
+  "2.1.5": {
+   "ok": true,
+   "seconds": 1.9,
+   "cells": [
+    {
+     "stdout": "<class 'pandas.DataFrame'>\nRangeIndex: 551 entries, 0 to 550\nData columns (total 18 columns):\n #   Column                                                                                                                 Non-Null Count  Dtype  \n---  ------                                                                                                                 --------------  -----  \n 0   Timestamp                                                                                                              551 non-null    str    \n 1   Your name                                                                                                              551 non-null    str    \n 2   Your gender                                                                                                            551 non-null    str    \n 3   Your age                                                                                                               551 non-null    str    \n 4   How important is exercise to you ?                                                                                     551 non-null    int64  \n 5   How do you describe your current level of fitness ?                                                                    551 non-null    str    \n 6   How often do you exercise?                                                                                             550 non-null    str    \n 7   What barriers, if any, prevent you from exercising more regularly?           (Please select all that apply)            551 non-null    str    \n 8   What form(s) of exercise do you currently participate in ?                        (Please select all that apply)       550 non-null    str    \n 9   Do you exercise ___________ ?                                                                                          549 non-null    str    \n 10  What time if the day do you prefer to exercise?                                                                        551 non-null    str    \n 11  How long do you spend exercising per day ?                                                                             551 non-null    str    \n 12  Would you say you eat a healthy balanced diet ?                                                                        550 non-null    str    \n 13  What prevents you from eating a healthy balanced diet, If any?                         (Please select all that apply)  551 non-null    str    \n 14  How healthy do you consider yourself?                                                                                  550 non-null    float64\n 15  Have you ever recommended your friends to follow a fitness routine?                                                    550 non-null    str    \n 16  Have you ever purchased a fitness equipment?                                                                           551 non-null    str    \n 17  What motivates you to exercise?         (Please select all that applies )                                              551 non-null    str    \ndtypes: float64(1), int64(1), str(16)\nmemory usage: 77.6 KB\nNone\nTimestamp                                                                                                                0\nYour name                                                                                                                0\nYour gender                                                                                                              0\nYour age                                                                                                                 0\nHow important is exercise to you ?                                                                                       0\nHow do you describe your current level of fitness ?                                                                      0\nHow often do you exercise?                                                                                               1\nWhat barriers, if any, prevent you from exercising more regularly?           (Please select all that apply)              0\nWhat form(s) of exercise do you currently participate in ?                        (Please select all that apply)         1\nDo you exercise ___________ ?                                                                                            2\nWhat time if the day do you prefer to exercise?                                                                          0\nHow long do you spend exercising per day ?                                                                               0\nWould you say you eat a healthy balanced diet ?                                                                          1\nWhat prevents you from eating a healthy balanced diet, If any?                         (Please select all that apply)    0\nHow healthy do you consider yourself?                                                                                    1\nHave you ever recommended your friends to follow a fitness routine?                                                      1\nHave you ever purchased a fitness equipment?                                                                             0\nWhat motivates you to exercise?         (Please select all that applies )                                                0\ndtype: int64\nfloat64\nRemoved 0 duplicate rows\n[]\nIndex(['Timestamp', 'Your name', 'Your gender', 'Your age',\n       'How important is exercise to you ?',\n       'How do you describe your current level of fitness ?',\n       'How often do you exercise?',\n       'What barriers, if any, prevent you from exercising more regularly?           (Please select all that apply)',\n       'What form(s) of exercise do you currently participate in ?                        (Please select all that apply)',\n       'Do you exercise ___________ ?',\n       'What time if the day do you prefer to exercise?',\n       'How long do you spend exercising per day ?',\n       'Would you say you eat a healthy balanced diet ?',\n       'What prevents you from eating a healthy balanced diet, If any?                         (Please select all that apply)',\n       'How healthy do you consider yourself?',\n       'Have you ever recommended your friends to follow a fitness routine?',\n       'Have you ever purchased a fitness equipment?',\n       'What motivates you to exercise?         (Please select all that applies )'],\n      dtype='str')\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "2.1.5_cleaned_data.csv"
+   ],
+   "fileHeads": {},
+   "fileRows": {
+    "2.1.5_cleaned_data.csv": 440
+   },
+   "error": null
+  },
+  "2.2.1": {
+   "ok": true,
+   "seconds": 6.6,
+   "cells": [
+    {
+     "stdout": "   Unnamed: 0  SeriousDlqin2yrs  RevolvingUtilizationOfUnsecuredLines  age  \\\n0           1                 1                              0.766127   45   \n1           2                 0                              0.957151   40   \n2           3                 0                              0.658180   38   \n3           4                 0                              0.233810   30   \n4           5                 0                              0.907239   49   \n\n   NumberOfTime30-59DaysPastDueNotWorse  DebtRatio  MonthlyIncome  \\\n0                                     2   0.802982         9120.0   \n1                                     0   0.121876         2600.0   \n2                                     1   0.085113         3042.0   \n3                                     0   0.036050         3300.0   \n4                                     1   0.024926        63588.0   \n\n   NumberOfOpenCreditLinesAndLoans  NumberOfTimes90DaysLate  \\\n0                               13                        0   \n1                                4                        0   \n2                                2                        1   \n3                                5                        0   \n4                                7                        0   \n\n   NumberRealEstateLoansOrLines  NumberOfTime60-89DaysPastDueNotWorse  \\\n0                             6                                     0   \n1                             0                                     0   \n2                             0                                     0   \n3                             0                                     0   \n4                             1                                     0   \n\n   NumberOfDependents  \n0                 2.0  \n1                 1.0  \n2                 0.0  \n3                 0.0  \n4                 0.0  \n模型准确率: 0.94\n重新采样后的模型准确率: 0.76\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "2.2.1_model.pkl",
+    "2.2.1_report.txt",
+    "2.2.1_report_xg.txt",
+    "2.2.1_results.txt",
+    "2.2.1_results_xg.txt"
+   ],
+   "fileHeads": {
+    "2.2.1_report.txt": "              precision    recall  f1-score   support\n\n           0       0.95      0.99      0.97     26779\n           1       0.55      0.15      0.24      1737\n\n    accuracy                           0.94     28516\n   macro avg       0.75      0.57      0.60     28516\nweighted avg       0.92      0.94      0.92     28516\n",
+    "2.2.1_results.txt": "预测结果\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0",
+    "2.2.1_report_xg.txt": "              precision    recall  f1-score   support\n\n           0       0.98      0.76      0.85     26779\n           1       0.17      0.75      0.27      1737\n\n    accuracy                           0.76     28516\n   macro avg       0.57      0.75      0.56     28516\nweighted avg       0.93      0.76      0.82     28516\n",
+    "2.2.1_results_xg.txt": "预测结果\n0\n0\n0\n1\n0\n1\n0\n1\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n1\n0\n1\n0\n0\n0\n1\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n1\n1\n0\n1\n0\n0\n0\n1\n1\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n1\n0\n0\n0\n1\n0\n1\n0\n0\n1\n0\n0\n1\n0\n0\n1\n0\n0\n1\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n1\n1\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n1\n1\n1\n0\n1\n0\n1\n0\n0\n0\n0\n0\n0\n1\n0\n1\n1\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n1\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n1\n0\n0\n0\n1\n0\n1\n0\n0\n1\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n1\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n1\n1\n1\n1\n0\n0\n0\n0\n0\n0\n0\n1\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n1\n0\n0\n0\n0\n0\n0\n1\n0\n1\n0\n0\n0\n1\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n1\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n1\n0\n0\n1\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n1\n1\n1\n0\n1\n1\n0\n0\n1\n0\n1\n0\n0\n0\n0\n0\n1\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n1\n0\n0\n0\n1\n1\n0\n0\n0\n1\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n1\n1\n0\n0\n0\n0\n0\n0\n0\n1\n0\n1\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n1\n1\n0\n1\n1\n0\n1\n0\n1\n0\n1\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n1\n0\n0\n1\n0\n0\n0\n0\n0\n1\n0\n0\n0\n1\n1\n1\n1\n0\n0\n1\n1\n0\n1\n1\n0\n1\n0\n0\n1\n0\n1\n1\n0\n0\n1\n0\n0\n1\n0\n0\n1\n0\n0\n0\n1\n0\n1\n0\n0\n1\n0\n1\n1\n0\n0\n1\n1\n0\n0\n0\n0\n1\n0\n1\n1\n1\n1\n1\n0\n0\n0\n1\n0\n1\n1\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\n0\n1\n0\n0\n0\n0\n0\n0\n1\n1\n0\n0\n1\n0\n0\n0\n0\n0\n1\n1\n0\n0\n0\n1\n1\n0\n1\n1\n0\n0\n0\n0\n1\n1"
+   },
+   "fileRows": {
+    "2.2.1_report.txt": 5,
+    "2.2.1_results.txt": 28516,
+    "2.2.1_report_xg.txt": 5,
+    "2.2.1_results_xg.txt": 28516
+   },
+   "error": null
+  },
+  "2.2.2": {
+   "ok": true,
+   "seconds": 2.0,
+   "cells": [
+    {
+     "stdout": "    mpg  cylinders  displacement horsepower  weight  acceleration  model year  \\\n0  18.0          8         307.0        130    3504          12.0          70   \n1  15.0          8         350.0        165    3693          11.5          70   \n2  18.0          8         318.0        150    3436          11.0          70   \n3  16.0          8         304.0        150    3433          12.0          70   \n4  17.0          8         302.0        140    3449          10.5          70   \n\n   origin                   car name  \n0       1  chevrolet chevelle malibu  \n1       1          buick skylark 320  \n2       1         plymouth satellite  \n3       1              amc rebel sst  \n4       1                ford torino  \n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "2.2.2_model.pkl",
+    "2.2.2_report.txt",
+    "2.2.2_report_rf.txt",
+    "2.2.2_results.txt",
+    "2.2.2_results_rf.txt"
+   ],
+   "fileHeads": {
+    "2.2.2_report.txt": "训练集得分: 0.826001578671067\n测试集得分: 0.7901500386760345\n",
+    "2.2.2_report_rf.txt": "训练集得分: 0.9810268451478168\n测试集得分: 0.8862980350298553\n",
+    "2.2.2_results.txt": "预测结果\n25.84156153242183\n26.03674454125672\n34.506018371746805\n24.895531868989213\n28.425987074049107\n30.561382369465484\n8.586942617298455\n30.721856199164662\n20.556785743266126\n28.64682345554634\n12.612149020562102\n25.264346501512996\n16.773696216235948\n29.68019379069264\n21.822996831658738\n29.248340354750965\n20.395026255494376\n33.38385417298575\n26.67772934422434\n29.951494979913367\n18.9382030905472\n34.50905162659705\n35.48745147625489\n14.89405822855125\n28.45593435273225\n25.63054630534323\n21.02578032830289\n16.17903857608019\n28.696051424593087\n24.092563783593057\n13.39025838166828\n23.44947094009198\n20.79944762239671\n31.89302230982804\n12.28040098980734\n36.22266954978727\n10.863664704240286\n24.365420675205534\n11.440898575871847\n7.136725882457629\n12.857318103766794\n27.5611805493242\n34.729591558815486\n26.385894259109303\n11.989754206695036\n9.797805399323934\n17.608525202139305\n31.37733686515982\n24.351625540180176\n30.20405731581059\n11.901512574600579\n26.516541589631245\n23.122311539208447\n35.13560229812443\n28.260037174240495\n17.783886379326614\n20.273919001037427\n22.7056067487159\n22.711783358434477\n25.99895525802034\n8.484827561876763\n22.69686892528605\n25.762299674204456\n23.347947041511034\n29.9581498108",
+    "2.2.2_results_rf.txt": "预测结果\n26.316999999999997\n22.283\n34.31199999999998\n30.165\n26.50700000000001\n28.195999999999998\n12.93\n28.48500000000001\n19.594999999999995\n30.842999999999996\n14.09\n20.167\n15.731\n27.298000000000002\n18.961\n29.412000000000003\n19.967\n33.05900000000001\n28.455000000000013\n31.189000000000018\n20.758000000000003\n39.15800000000002\n33.306\n16.314\n30.982\n24.426000000000002\n19.951\n18.548\n27.625\n23.647\n14.72\n19.976999999999997\n20.134999999999998\n30.923000000000016\n13.63\n34.24999999999999\n13.395\n27.61\n14.585\n11.72\n14.956\n28.923000000000002\n34.296\n26.433000000000003\n14.625\n11.65\n17.914\n35.637\n23.32\n31.104\n14.185\n23.353\n23.355\n34.621\n28.315000000000005\n16.34\n18.695999999999998\n19.248\n24.16\n24.106000000000005\n11.72\n19.548000000000002\n25.267\n21.852999999999998\n26.302000000000007\n26.462000000000003\n24.881000000000007\n31.17\n19.221999999999994\n13.68\n23.66\n13.225\n22.405\n26.99\n24.395000000000003\n26.615\n13.76\n16.77\n26.932\n"
+   },
+   "fileRows": {
+    "2.2.2_report.txt": 1,
+    "2.2.2_report_rf.txt": 1,
+    "2.2.2_results.txt": 79,
+    "2.2.2_results_rf.txt": 79
+   },
+   "error": null
+  },
+  "2.2.3": {
+   "ok": true,
+   "seconds": 2.1,
+   "cells": [
+    {
+     "stdout": "                         Timestamp Your name  Your gender  Your age   \\\n0  2019/07/03 11:48:07 PM GMT+5:30    Parkavi       Female  19 to 25   \n1  2019/07/03 11:51:22 PM GMT+5:30   Nithilaa       Female  19 to 25   \n2  2019/07/03 11:56:28 PM GMT+5:30  Karunya v       Female  15 to 18   \n3   2019/07/04 5:43:35 AM GMT+5:30    Anusha        Female  15 to 18   \n4   2019/07/04 5:44:29 AM GMT+5:30   Nikkitha       Female  19 to 25   \n\n   How important is exercise to you ?  \\\n0                                   2   \n1                                   4   \n2                                   3   \n3                                   4   \n4                                   3   \n\n  How do you describe your current level of fitness ?  \\\n0                                               Good    \n1                                          Very good    \n2                                               Good    \n3                                               Good    \n4                                              Unfit    \n\n  How often do you exercise?  \\\n0                      Never   \n1                      Never   \n2        1 to 2 times a week   \n3        3 to 4 times a week   \n4                      Never   \n\n  What barriers, if any, prevent you from exercising more regularly?           (Please select all that apply)  \\\n0    I don't have enough time;I can't stay motivated                                                            \n1     I don't have enough time;I'll become too tired                                                            \n2                             I can't stay motivated                                                            \n3                           I don't have enough time                                                            \n4                             I can't stay motivated                                                            \n\n  What form(s) of exercise do you currently participate in ?                        (Please select all that apply)  \\\n0                            I don't really exercise                                                                 \n1                        Walking or jogging;Swimming                                                                 \n2                                 Walking or jogging                                                                 \n3             Walking or jogging;Gym;Lifting weights                                                                 \n4                            I don't really exercise                                                                 \n\n  Do you exercise ___________ ?  \\\n0       I don't really exercise   \n1                  With a group   \n2                         Alone   \n3                         Alone   \n4       I don't really exercise   \n\n  What time if the day do you prefer to exercise?  \\\n0                                   Early morning   \n1                                   Early morning   \n2                                   Early morning   \n3                                         Evening   \n4                                         Evening   \n\n  How long do you spend exercising per day ?  \\\n0                    I don't really exercise   \n1                    I don't really exercise   \n2                                 30 minutes   \n3                                     1 hour   \n4                    I don't really exercise   \n\n  Would you say you eat a healthy balanced diet ?  \\\n0                                      Not always   \n1                                      Not always   \n2                                      Not always   \n3                                             Yes   \n4                                             Yes   \n\n  What prevents you from eating a healthy balanced diet, If any?                         (Please select all that apply)  \\\n0  Ease of access to fast food;Temptation and cra...                                                                      \n1  Ease of access to fast food;Temptation and cra...                                                                      \n2                            Temptation and cravings                                                                      \n3                            Temptation and cravings                                                                      \n4  Ease of access to fast food;Temptation and cra...                                                                      \n\n   How healthy do you consider yourself?  \\\n0                                      3   \n1                                      4   \n2                                      4   \n3                                      4   \n4                                      4   \n\n  Have you ever recommended your friends to follow a fitness routine?  \\\n0                                                Yes                    \n1                                                Yes                    \n2                                                Yes                    \n3                                                Yes                    \n4                                                Yes                    \n\n  Have you ever purchased a fitness equipment?  \\\n0                                           No   \n1                                           No   \n2                                          Yes   \n3                                           No   \n4                                           No   \n\n  What motivates you to exercise?         (Please select all that applies )  \n0  I'm sorry ... I'm not really interested in exe...                         \n1  I want to be fit;I want to be flexible;I want ...                         \n2                                   I want to be fit                         \n3             I want to be fit;I want to lose weight                         \n4                                   I want to be fit                         \n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "2.2.3_model.pkl",
+    "2.2.3_report.txt",
+    "2.2.3_report_xgb.txt",
+    "2.2.3_results.txt",
+    "2.2.3_results_xgb.txt"
+   ],
+   "fileHeads": {
+    "2.2.3_results.txt": "预测结果\n20.570405049554243\n19.476854062604062\n21.997858474858468\n23.171465177310278\n20.35345688161168\n18.431616226930494\n26.62232846215756\n19.3265958046886\n19.3265958046886\n21.997858474858468\n21.56350171817883\n18.431616226930494\n20.570405049554243\n19.3265958046886\n23.171465177310278\n23.187847991791497\n29.59399132183531\n25.069393187017926\n20.864329365079367\n19.3265958046886\n20.35345688161168\n24.559990896673757\n21.997858474858468\n18.431616226930494\n23.171465177310278\n21.997858474858468\n20.538062510305437\n17.04565068265068\n20.35345688161168\n20.570405049554243\n21.997858474858468\n19.871787479189003\n20.570405049554243\n21.56350171817883\n29.59399132183531\n19.871787479189003\n17.04565068265068\n25.069393187017926\n28.210613211951443\n21.933973772473774\n24.559990896673757\n17.831122357174994\n23.171465177310278\n24.559990896673757\n24.559990896673757\n23.171465177310278\n24.559990896673757\n19.3265958046886\n19.3265958046886\n21.997858474858468\n18.431616226930494\n19.586965144805315\n19.476854062604062\n25.069393187017926\n19.3265958046886\n21.56350171817883\n25.069393187017926\n19.871787479189003\n23.187847991791497\n19.871787479189003\n19.3265958046886\n26.62232846215756\n17.04565068265068\n19.3265958046886\n19.5869651",
+    "2.2.3_results_xgb.txt": "预测结果\n20.660337\n19.000357\n22.33089\n23.278198\n20.634924\n18.577303\n26.833265\n19.174963\n19.174963\n22.33089\n21.57576\n18.577303\n20.660337\n19.174963\n23.278198\n23.334372\n29.499731\n24.96701\n20.748833\n19.174963\n20.634924\n24.485708\n22.33089\n18.577303\n23.278198\n22.33089\n20.4925\n17.008463\n20.634924\n20.660337\n22.33089\n19.828804\n20.660337\n21.57576\n29.499731\n19.828804\n17.008463\n24.96701\n29.499199\n22.400541\n24.485708\n17.667528\n23.278198\n24.485708\n24.485708\n23.278198\n24.485708\n19.174963\n19.174963\n22.33089\n18.577303\n19.76972\n19.000357\n24.96701\n19.174963\n21.57576\n24.96701\n19.828804\n23.334372\n19.828804\n19.174963\n26.833265\n17.008463\n19.174963\n19.76972\n19.174963\n19.174963\n20.4925\n23.278198\n18.577303\n19.174963\n20.660337\n24.96701\n24.485708\n20.660337\n24.96701\n19.828804\n23.500198\n23.278198\n22.400541\n24.485708\n29.999027\n20.634924\n19.828804\n22.33089\n20.660337\n20.634924\n19.828804\n19.76972\n24.485708\n20.4925\n20.748833\n17.008463\n28.914986\n24.485708\n21.57576\n19.174963\n24.485708\n18.577303\n23.278198\n20.660337\n19.577164\n19.174963\n20.660337\n19.174963\n21.57576\n24.485708\n29.999027\n19.828804\n",
+    "2.2.3_report_xgb.txt": "XGBoost训练集得分: 0.12619709968566895\nXGBoost测试集得分: -0.09105539321899414\nXGBoost均方误差(MSE): 109.65193176269531\nXGBoost决定系数(R^2): -0.09105539321899414\n",
+    "2.2.3_report.txt": "训练集得分: 0.12387053768702816\n测试集得分: -0.09219954290443844\n均方误差(MSE): 109.76692738027478\n决定系数(R^2): -0.09219954290443844\n"
+   },
+   "fileRows": {
+    "2.2.3_results.txt": 109,
+    "2.2.3_results_xgb.txt": 109,
+    "2.2.3_report_xgb.txt": 3,
+    "2.2.3_report.txt": 3
+   },
+   "error": null
+  },
+  "2.2.4": {
+   "ok": true,
+   "seconds": 2.6,
+   "cells": [
+    {
+     "stdout": "   序号  所用时间  1.您的性别○男性   ○女性  2.您的年级○大一   ○大二   ○大三   ○大四  \\\n0   1  130秒                1                            2   \n1   2   82秒                1                            2   \n2   3  230秒                1                            2   \n3   4   96秒                1                            2   \n4   6  157秒                1                            2   \n\n   3.您的生源地○农村   ○城镇（乡镇）   ○地县级城市  ○省会城市及直辖市  \\\n0                                         2   \n1                                         3   \n2                                         3   \n3                                         2   \n4                                         1   \n\n   4.您的月生活费○≦1,000元   ○1,001-2,000元   ○2,001-3,000元   ○≧3,001元  \\\n0                                                  2             \n1                                                  2             \n2                                                  2             \n3                                                  2             \n4                                                  2             \n\n   5.您进行过绿色低碳的相关生活方式吗?  6.您觉得“低碳”，与你的生活关系密切吗？  7.低碳生活是否会成为未来的主流生活方式？  \\\n0                    1                      1                      1   \n1                    1                      1                      2   \n2                    1                      1                      2   \n3                    2                      2                      2   \n4                    1                      1                      2   \n\n   8.您是否认为低碳生活会提高您的生活质量？  ...  我有机会执行低碳生活  我有足够知识进行低碳生活  14.我打算以后…—减少使用一次性产品  \\\n0                      2  ...           5             5                    4   \n1                      2  ...           5             4                    4   \n2                      3  ...           3             3                    4   \n3                      2  ...           2             2                    2   \n4                      2  ...           5             4                    5   \n\n   合理处理生活中的废弃物  在日常生活中会进行垃圾分类  尽可能劝说周围的人进行低碳生活  15.日常生活中，我会......—对垃圾进行分类  \\\n0            4              3                3                          3   \n1            3              4                5                          4   \n2            5              3                3                          3   \n3            5              2                2                          2   \n4            5              5                5                          5   \n\n   重复利用废旧物品  避免使用一次性产品  劝说周围的人进行低碳生活  \n0         4          4             3  \n1         3          4             4  \n2         4          3             3  \n3         2          2             2  \n4         5          4             3  \n\n[5 rows x 40 columns]\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "2.2.4_model.pkl",
+    "2.2.4_report.txt",
+    "2.2.4_report_xgb.txt",
+    "2.2.4_results.txt",
+    "2.2.4_results_xg.txt"
+   ],
+   "fileHeads": {
+    "2.2.4_report.txt": "均方误差: 0.02467956371342614\n决定系数: 0.18477828249843975\n",
+    "2.2.4_results_xg.txt": "实际值\t预测值\n1\t0.9969971\n1\t1.118606\n1\t1.0741984\n1\t0.98171276\n1\t1.1100516\n1\t1.0009956\n1\t0.9980954\n1\t0.9948655\n1\t0.99912006\n1\t0.99909115\n1\t1.0984179\n1\t1.1951497\n1\t1.1171709\n1\t1.0179425\n1\t0.9993505\n1\t1.0037798\n1\t1.0396038\n1\t1.0146105\n1\t1.2418249\n1\t0.99698764\n1\t1.012996\n1\t0.9991725\n1\t1.007545\n1\t1.0702568\n1\t1.0205138\n1\t0.999638\n1\t0.9967617\n1\t0.96418905\n1\t0.9955382\n1\t0.9919132\n1\t1.1808827\n1\t1.0062414\n1\t0.9978619\n1\t1.0006164\n1\t1.0124006\n1\t1.1648717\n1\t1.1381527\n1\t0.9977665\n1\t1.1111038\n1\t0.99702245\n1\t1.002582\n1\t1.0003436\n1\t0.9982347\n1\t0.9933758\n1\t0.97409755\n2\t1.3368213\n1\t0.99935704\n1\t1.0100908\n1\t0.9923886\n1\t1.0754083\n1\t0.99647707\n1\t1.0037904\n1\t1.0003741\n1\t1.0088596\n1\t0.9977138\n1\t1.0011374\n1\t1.0429204\n1\t0.9974698\n2\t1.232615\n1\t0.9871297\n1\t1.0000262\n1\t0.9979108\n1\t0.9684371\n1\t1.0038823\n",
+    "2.2.4_report_xgb.txt": "均方误差: 0.020172953605651855\n决定系数: 0.33364176750183105\n",
+    "2.2.4_results.txt": "实际值\t预测值\n1\t1.0231962649261814\n1\t1.1188100756511505\n1\t1.0202297931250783\n1\t0.9823469311963893\n1\t1.0745904314920462\n1\t1.0569202333581542\n1\t1.0421754001136265\n1\t1.0456248137451556\n1\t1.026092545762255\n1\t0.9889539460983217\n1\t0.98389317361025\n1\t1.1275519518419428\n1\t0.9977296566944155\n1\t1.1565632281420686\n1\t1.0198324199384419\n1\t0.971708233103816\n1\t1.1234528170063058\n1\t1.0561388198019734\n1\t0.986459865179732\n1\t1.0541446416663496\n1\t1.025222675715146\n1\t0.99189190892789\n1\t1.090713181673781\n1\t1.065107900151975\n1\t1.0132999579198674\n1\t0.973076402874574\n1\t0.9889083757625297\n1\t1.130913273251151\n1\t1.0872792544857337\n1\t1.0082555791596008\n1\t1.0735443654872312\n1\t1.000691073051738\n1\t1.002931763748515\n1\t1.02253699464682\n1\t1.1042548266794856\n1\t1.0541560408328006\n1\t1.09839921432206\n1\t0.9445409947605519\n1\t1.1244528515963972\n1\t1.1109792955249862\n1\t0.9728262757165207\n1\t1.00229140824309\n1\t1.0131172218717683\n1\t1.1103484022692562\n1\t1.0751557356203563\n2\t1.367168467607319\n1\t0.9927485089636163\n1\t1.1100711338838603\n1\t0.916412073747594\n1\t1.1962971600430332\n1\t1.0013494475640974\n1\t0.9900372491155528\n1\t0.8778355583772481\n1\t1.0694809396854508\n1\t1.138340420120328\n1\t0.9650416704558031\n1\t1.0024628049507114\n1\t0.99474188122877"
+   },
+   "fileRows": {
+    "2.2.4_report.txt": 1,
+    "2.2.4_results_xg.txt": 64,
+    "2.2.4_report_xgb.txt": 1,
+    "2.2.4_results.txt": 64
+   },
+   "error": null
+  },
+  "2.2.5": {
+   "ok": true,
+   "seconds": 2.0,
+   "cells": [
+    {
+     "stdout": "                         Timestamp Your name  Your gender  Your age   \\\n0  2019/07/03 11:48:07 PM GMT+5:30    Parkavi       Female  19 to 25   \n1  2019/07/03 11:51:22 PM GMT+5:30   Nithilaa       Female  19 to 25   \n2  2019/07/03 11:56:28 PM GMT+5:30  Karunya v       Female  15 to 18   \n3   2019/07/04 5:43:35 AM GMT+5:30     Anusha       Female  15 to 18   \n4   2019/07/04 5:44:29 AM GMT+5:30   Nikkitha       Female  19 to 25   \n\n   How important is exercise to you ?  \\\n0                                   2   \n1                                   4   \n2                                   3   \n3                                   4   \n4                                   3   \n\n  How do you describe your current level of fitness ?  \\\n0                                               Good    \n1                                          Very good    \n2                                               Good    \n3                                               Good    \n4                                              Unfit    \n\n  How often do you exercise?  \\\n0                      Never   \n1                      Never   \n2        1 to 2 times a week   \n3        3 to 4 times a week   \n4                      Never   \n\n  What barriers, if any, prevent you from exercising more regularly?           (Please select all that apply)  \\\n0    I don't have enough time;I can't stay motivated                                                            \n1     I don't have enough time;I'll become too tired                                                            \n2                             I can't stay motivated                                                            \n3                           I don't have enough time                                                            \n4                             I can't stay motivated                                                            \n\n  What form(s) of exercise do you currently participate in ?                        (Please select all that apply)  \\\n0                            I don't really exercise                                                                 \n1                        Walking or jogging;Swimming                                                                 \n2                                 Walking or jogging                                                                 \n3             Walking or jogging;Gym;Lifting weights                                                                 \n4                            I don't really exercise                                                                 \n\n  Do you exercise ___________ ?  \\\n0       I don't really exercise   \n1                  With a group   \n2                         Alone   \n3                         Alone   \n4       I don't really exercise   \n\n  What time if the day do you prefer to exercise?  \\\n0                                   Early morning   \n1                                   Early morning   \n2                                   Early morning   \n3                                         Evening   \n4                                         Evening   \n\n  How long do you spend exercising per day ?  \\\n0                    I don't really exercise   \n1                    I don't really exercise   \n2                                 30 minutes   \n3                                     1 hour   \n4                    I don't really exercise   \n\n  Would you say you eat a healthy balanced diet ?  \\\n0                                      Not always   \n1                                      Not always   \n2                                      Not always   \n3                                             Yes   \n4                                             Yes   \n\n  What prevents you from eating a healthy balanced diet, If any?                         (Please select all that apply)  \\\n0  Ease of access to fast food;Temptation and cra...                                                                      \n1  Ease of access to fast food;Temptation and cra...                                                                      \n2                            Temptation and cravings                                                                      \n3                            Temptation and cravings                                                                      \n4  Ease of access to fast food;Temptation and cra...                                                                      \n\n   How healthy do you consider yourself?  \\\n0                                      3   \n1                                      4   \n2                                      4   \n3                                      4   \n4                                      4   \n\n  Have you ever recommended your friends to follow a fitness routine?  \\\n0                                                Yes                    \n1                                                Yes                    \n2                                                Yes                    \n3                                                Yes                    \n4                                                Yes                    \n\n  Have you ever purchased a fitness equipment?  \\\n0                                           No   \n1                                           No   \n2                                          Yes   \n3                                           No   \n4                                           No   \n\n  What motivates you to exercise?         (Please select all that applies )  \\\n0  I'm sorry ... I'm not really interested in exe...                          \n1  I want to be fit;I want to be flexible;I want ...                          \n2                                   I want to be fit                          \n3             I want to be fit;I want to lose weight                          \n4                                   I want to be fit                          \n\n   daily_steps  \n0        12270  \n1         5860  \n2        10390  \n3        10191  \n4        10734  \n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "2.2.5_model.pkl",
+    "2.2.5_report.txt",
+    "2.2.5_results.txt"
+   ],
+   "fileHeads": {
+    "2.2.5_report.txt": "均方误差: 8096170.758224316\n平均绝对误差: 2421.827880665033\n决定系数: -0.1541458336017123\n",
+    "2.2.5_results.txt": "实际值\t预测值\n7975\t9585.78125\n14268\t9142.0\n11614\t9669.111111111111\n7027\t10739.725\n7967\t9493.785714285714\n7511\t10943.214285714286\n12280\t10435.25\n11295\t9777.282608695652\n5395\t9777.282608695652\n7744\t9669.111111111111\n5466\t10525.076923076924\n6571\t10943.214285714286\n9249\t9585.78125\n8506\t9777.282608695652\n9491\t10739.725\n10104\t10332.416666666666\n10073\t10790.5\n8943\t10381.25\n5417\t12259.0\n12543\t9777.282608695652\n12892\t9493.785714285714\n8748\t9306.068965517241\n10161\t9669.111111111111\n8581\t10943.214285714286\n8444\t10739.725\n10390\t9669.111111111111\n10536\t10383.277777777777\n12392\t9582.666666666666\n6685\t9493.785714285714\n6365\t9585.78125\n12869\t9669.111111111111\n14561\t10299.041666666666\n9859\t9585.78125\n10745\t10525.076923076924\n7141\t10790.5\n12683\t10299.041666666666\n14986\t9582.666666666666\n7479\t10381.25\n9752\t7973.5\n7782\t11088.0\n12526\t9306.068965517241\n6148\t9087.666666666666\n5878\t10739.725\n13004\t9306.068965517241\n11303\t9306.068965517241\n9199\t10739.725\n12208\t9306.068965517241\n6678\t9777.282608695652\n13967\t9777.282608695652\n11541\t9669.111111111111\n7734\t10943.214285714286\n12400\t8802.615384615385\n6693\t9142.0\n11709\t10381.25\n12390\t9777.282608695652\n12330\t10525.076923076924\n13322\t10381.25\n8636\t10299.041666666666\n1101"
+   },
+   "fileRows": {
+    "2.2.5_report.txt": 2,
+    "2.2.5_results.txt": 109
+   },
+   "error": null
+  },
+  "3.2.1": {
+   "ok": true,
+   "seconds": 1.5,
+   "cells": [
+    {
+     "stdout": "Top 5 predicted classes:\n1: tusker - Probability: 0.9312325716018677\n2: Indian elephant - Probability: 0.06786011904478073\n3: African elephant - Probability: 0.0009033990791067481\n4: gorilla - Probability: 4.780908398061001e-07\n5: water buffalo - Probability: 3.9817396668695437e-07\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [],
+   "fileHeads": {},
+   "fileRows": {},
+   "error": null
+  },
+  "3.2.2": {
+   "ok": true,
+   "seconds": 1.4,
+   "cells": [
+    {
+     "stdout": "Predicted class: 8\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [],
+   "fileHeads": {},
+   "fileRows": {},
+   "error": null
+  },
+  "3.2.3": {
+   "ok": true,
+   "seconds": 1.4,
+   "cells": [
+    {
+     "stdout": "Predicted emotion: surprise\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [],
+   "fileHeads": {},
+   "fileRows": {},
+   "error": null
+  },
+  "3.2.4": {
+   "ok": true,
+   "seconds": 1.5,
+   "cells": [
+    {
+     "stdout": "Predicted class: daisy, Accuracy: 96.41%\n",
+     "stderr": "",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [],
+   "fileHeads": {},
+   "fileRows": {},
+   "error": null
+  },
+  "3.2.5": {
+   "ok": true,
+   "seconds": 1.5,
+   "cells": [
+    {
+     "stdout": "cost time:0.00347900390625\nsum:4\n",
+     "stderr": "2026-12-07 00:01:38.132 python[39905:1208094] 2026-12-07 00:01:38.132917 [W:onnxruntime:, graph.cc:1462 Graph] Initializer base_net.0.0.weight appears in graph inputs and will not be treated as constant value/weight. This may prevent some of the graph optimizations, like const folding. Move it out of graph inputs if there is no need to override it, by either re-generating the model with latest exporter/converter or with the tool onnxruntime/tools/python/remove_initializer_from_input.py.\n2026-12-07 00:01:38.132 python[39905:1208094] 2026-12-07 00:01:38.132955 [W:onnxruntime:, graph.cc:1462 Graph] Initializer base_net.0.1.bias appears in graph inputs and will not be treated as constant value/weight. This may prevent some of the graph optimizations, like const folding. Move it out of graph inputs if there is no need to override it, by either re-generating the model with latest exporter/converter or with the tool onnxruntime/tools/python/remove_initializer_from_input.py.\n2026-12-07 00:01:38.132 python[39905:1208094] 2026-12-07 00:01:38.132963 [W:onnxruntime:, graph.cc:1462 Graph] Initializer base_net.0.1.num_batches_tracked appears in graph inputs and will not be treated as constant value/weight. This may prevent some of the graph optimizations, like const folding. Move it out of graph inputs if there is no need to override it, by either re-generating the model with latest exporter/converter or with the tool onnxruntime/tools/python/remove_initializer_from_input.py.\n2026-12-07 00",
+     "images": 0,
+     "error": null
+    }
+   ],
+   "files": [
+    "detect_imgs_results_onnx/1.jpg"
+   ],
+   "fileHeads": {},
+   "fileRows": {},
+   "error": null
+  }
+ }
+}

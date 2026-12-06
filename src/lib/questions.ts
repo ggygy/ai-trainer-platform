@@ -5,6 +5,7 @@ import theory from "../data/theory.json";
 import { LESSONS, QUESTION_TAGS } from "../data/content";
 import { officialPaper, refAnswer, type Conf } from "./answers";
 import type { Store } from "./api";
+import { norm } from "./text";
 
 export type QType = "judge" | "single" | "multi";
 export const TYPE_LABEL: Record<QType, string> = { judge: "判断", single: "单选", multi: "多选" };
@@ -63,8 +64,7 @@ export function chapterOf(type: QType, bankId: number): { code: string; title: s
 }
 
 // 官方卷是 900 题库的子集但没存对应 id，按归一化题干反查以便给官方卷题挂章节考点。
-// NFKC 统一全半角后再剥标点与空白——只去空白会因标点差异漏掉一批。
-const norm = (s: string) => s.normalize("NFKC").replace(/\s+/g, "").replace(/[，。；：？！（）【】「」《》、,.;:?!()[\]<>"']/g, "");
+// 归一化见 ./text（NFKC 统一全半角后再剥标点与空白——只去空白会因标点差异漏掉一批）。
 let stemIndex: Map<string, number> | null = null;
 function bankIdByStem(type: QType, stem: string): number | undefined {
   if (!stemIndex) {

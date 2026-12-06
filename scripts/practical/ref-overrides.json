@@ -1,0 +1,44 @@
+{
+  "_comment": "参考写法的人工复核覆盖。键 = 单元格:行号（0 起），值 = 该行各空位的参考写法；加 @alts 后缀 = 各空位可接受的等价写法（不需要覆盖参考写法时可以只写 @alts）",
+  "1.1.1": {
+    "2:5": ["pd.cut", "data['BMI']", "bins=bmi_bins", "labels=bmi_labels"],
+    "2:5@alts": [[], [], ["bmi_bins"], ["bmi_labels"]],
+    "2:7": ["data.groupby", "'BMIRange'"],
+    "3:5": ["pd.cut", "data['Age']", "bins=age_bins", "labels=age_labels"],
+    "3:5@alts": [[], [], ["age_bins"], ["age_labels"]],
+    "3:7": ["data.groupby", "'AgeRange'"]
+  },
+  "1.1.4": {
+    "0:6": ["pandas.read_csv('user_behavior_data.csv')"],
+    "0:10": ["data.head()"],
+    "2:12": ["cut", "data['Age'], bins=bins, labels=labels"],
+    "2:12@alts": [[], ["data['Age'], bins, labels"]]
+  },
+  "1.1.5": {
+    "0:10": ["data.head()"],
+    "2:20@alts": [[], [], ["age_bins"], ["age_labels"]]
+  },
+  "2.1.1": {
+    "0:17@alts": [["data.dropna(subset=['horsepower'])"]]
+  },
+  "2.1.2": {
+    "0:7@alts": [["data.shape[0]"]],
+    "0:9@alts": [["data.shape[0]"]]
+  },
+  "2.2.1": {
+    "0:47": ["model.fit(X_resampled, y_resampled)"],
+    "0:47@alts": [["model_resampled = LogisticRegression(max_iter=1000); model_resampled.fit(X_resampled, y_resampled)"]],
+    "0:49": ["model.predict(X_test)"],
+    "0:49@alts": [["model_resampled.predict(X_test)"]]
+  },
+  "2.2.3": {
+    "0:69": ["r2_score(y_test, y_pred_xgb)"]
+  },
+  "3.2.2": {
+    "0:16": ["np.expand_dims", "image_array"],
+    "0:17": ["np.expand_dims", "image_array"]
+  },
+  "3.2.4": {
+    "0:36": ["Image.open('flower_test.png').convert"]
+  }
+}

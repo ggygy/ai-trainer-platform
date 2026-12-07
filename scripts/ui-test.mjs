@@ -2,10 +2,14 @@
 // 运行：node scripts/ui-test.mjs   （需 vite dev server 在 1420 端口）
 import { chromium } from "playwright-core";
 import assert from "node:assert";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const aiAnswers = require("../src/data/aiAnswers.json");
 const mock190 = require("../src/data/mock190.json");
+const FIXTURES = fileURLToPath(new URL("./fixtures/", import.meta.url)); // 实操核对的夹具（来源见 scripts/fixtures/README.md）
 
 const EDGE = "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
 const BASE = "http://localhost:1420";
@@ -56,6 +60,9 @@ async function launchBrowser() {
   const store = () => page.evaluate(() => { const p = JSON.parse(localStorage.getItem("atp.store.v1") ?? "{}"); return p.state ?? p; }); // zustand persist 信封
   const see = (text, timeout = 6000) =>
     page.getByText(text, { exact: false }).first().waitFor({ timeout, state: "visible" });
+  // T5 与 T8 共用的实操夹具内容（T5 里作答，T8 里核对导出）
+  const table = readFileSync(join(FIXTURES, "short-2.2.1-table.txt"), "utf8");
+  const fills = readFileSync(join(FIXTURES, "fills-4.1.1.txt"), "utf8").trimEnd().split("\n");
 
   await page.goto(BASE + "/", { waitUntil: "networkidle" });
 
@@ -150,8 +157,8 @@ async function launchBrowser() {
     assert.ok(!page.url().includes("paper=official"), "返回首页应清除深链参数");
   });
 
-  // T5 实操：入口/参考答案/切题/标记完成 + 简答草稿落库
-  await step("T5 实操训练：参考答案→简答草稿切题保留→标记完成落库", async () => {
+  // T5 实操：入口/参考答案/切题/标记完成 + 简答草稿落库 + 核对功能（要点核对 / 导入 notebook / 填空 / 数据集）
+  await step("T5 实操训练：草稿切题保留→标记完成→要点核对→导入 notebook 逐空判定→填空核对→数据集", async () => {
     await nav("实操训练").click();
     await page.locator("button", { hasText: "开始练习" }).nth(3).click();
     await see("2.2.1");
@@ -176,6 +183,71 @@ async function launchBrowser() {
     await page.waitForTimeout(300);
     s = await store();
     assert.ok(s.practice?.["2.2-0"]?.done, "practice[2.2-0].done 应为 true（切回后标记当前题）");
+
+    // ── 要点核对：检查前只列栏目与要求（不泄露要点）；检查后结论落库，改答案后提示重新检查 ──
+    await page.locator("textarea").fill(table);
+    assert.equal(await page.locator("textarea").count(), 1, "实操页应只有简答区这一个 textarea");
+    await see("模型性能");
+    assert.ok(!(await page.locator(".rounded-\\[14px\\]", { hasText: "要点核对" }).first().innerText()).includes("precision"), "检查前不应展示要点内容");
+    await page.getByRole("button", { name: "对照要点检查" }).click();
+    await see("已覆盖 14 / 15");
+    s = await store();
+    const short0 = s.practice?.["2.2-0"]?.check?.short;
+    assert.ok(short0 && short0.result.sections.length === 3, "要点核对结果应落库 practice[2.2-0].check.short（3 栏）");
+    assert.equal(short0.result.sections[0].hits, 8, "贴一张 sklearn 分类报告表格，模型性能 8 条应全部命中");
+    assert.ok(s.practice?.["2.2-0"]?.done, "核对后不应冲掉已标记的完成状态");
+    // 手动改判一条未覆盖的 → 记为已覆盖并计入；再点一下恢复自动
+    const missMark = page.locator('[title^="自动判定：未覆盖"]');
+    assert.equal(await missMark.count(), 15 - 14, "应恰有 1 条未覆盖");
+    await missMark.first().click();
+    await see("已覆盖 15 / 15");
+    s = await store();
+    assert.equal(Object.keys(s.practice["2.2-0"].check.short.manual).length, 1, "手动改判应记入 manual");
+    await page.locator('[title^="已手动改判为「已覆盖」"]').first().click();
+    await see("已覆盖 14 / 15");
+    await page.locator("textarea").fill(`${table}\n补充一句`);
+    await see("答案改过了");
+
+    // ── 导入核对：Jupyter 导出的 HTML（带输出）→ 逐空全部与参考一致；填错的样例 → 指出问题 ──
+    await page.locator("select").first().selectOption("2.2-1");
+    await see("2.2.2");
+    await page.setInputFiles('[data-testid="notebook-file"]', join(FIXTURES, "2.2.2-ran-lab.html"));
+    await see("与参考一致 21");
+    await see("21 / 21 空");
+    s = await store();
+    const code0 = s.practice?.["2.2-1"]?.check?.code;
+    assert.ok(code0 && Object.values(code0.grade.verdicts).every((v) => v === "same"), "导入的 notebook 逐空结论应落库 practice[2.2-1].check.code");
+    assert.ok(code0.run.ran && code0.run.failed === 0 && code0.run.unknown === 4, "HTML 里的输出应参与核对；结果文件里的数无从判断");
+    await page.locator("select").first().selectOption("1.1-0");
+    await see("1.1.1");
+    await page.setInputFiles('[data-testid="notebook-file"]', join(FIXTURES, "1.1.1-sample-wrong.ipynb"));
+    await see("17 / 22 分");
+    await see("模板代码被改动 3");
+    await see("1 处模板自带的代码被改动");
+    await page.setInputFiles('[data-testid="notebook-file"]', join(FIXTURES, "2.2.2-ref.ipynb"));
+    await see("是第 2.2.2 题的文件");
+
+    // ── 填空题（4.x）：模板里的空位是输入框，草稿落库；填错位置的空只算「可能已覆盖」 ──
+    await page.locator("select").first().selectOption("4.1-0");
+    await see("4.1.1");
+    assert.equal(await page.locator('[data-testid^="fill-"]').count(), 5, "4.x 应有 5 个空位输入框");
+    assert.equal(await page.getByText("要点核对", { exact: true }).count(), 0, "没有简答要点的题不渲染要点核对");
+    for (let i = 0; i < fills.length; i++) await page.getByTestId(`fill-${i + 1}`).fill(fills[i]);
+    await page.getByRole("button", { name: "对照检查" }).click();
+    await see("约 4.5 / 5 分");
+    await see("没看到这一空特有的词：图像");
+    s = await store();
+    assert.deepEqual(s.practicalFills?.["4.1-0"], fills, "填空内容应落库 practicalFills[4.1-0]");
+    assert.deepEqual(s.practice?.["4.1-0"]?.check?.fills?.result?.map((r) => r.state), ["hit", "hit", "hit", "maybe", "hit"], "填空核对结论应符合预期");
+
+    // ── Excel 分析题（3.1.x）：数据集可看，默认按小时分组看均值 ──
+    await page.locator("select").first().selectOption("3.1-2");
+    await see("3.1.3");
+    await page.getByTestId("dataset").waitFor();
+    await see("16800 行 × 3 列");
+    await see("07 时");
+    s = await store();
+    assert.equal(s.practicalFills?.["3.1-2"], undefined, "不是填空题的题不应写入 practicalFills");
   });
 
   // T6 环境助手：检测 + mock 安装 + mock Jupyter
@@ -247,7 +319,7 @@ async function launchBrowser() {
   });
 
   // T8 成绩报告：历史场次回看 + 错题本展开看答案 + 导出下载 + 错题重练闭环（答对移出/未答保留）
-  await step("T8 成绩报告：场次回看 + 错题展开答案 + 导出 + 重练闭环", async () => {
+  await step("T8 成绩报告：场次回看 + 错题展开答案 + 导出 / 导入 + 重练闭环", async () => {
     await nav("成绩错题").click();
     await see("错题本");
     // 模拟考记录：最近一场（T4 官方卷）可回看，弹层内复用答题回顾
@@ -270,6 +342,25 @@ async function launchBrowser() {
     await page.getByRole("button", { name: /导出报告/ }).click();
     const dl = await dlP;
     assert.ok(dl.suggestedFilename().includes("备考报告"), "导出文件名应含 备考报告");
+    // 导出的 JSON 应含实操数据（简答草稿、填空、核对结果）；别处的导出可通过「导入」合并回来，不清空现有内容
+    const exported = JSON.parse(readFileSync(await dl.path(), "utf8"));
+    assert.equal(exported.practicalAnswers?.["2.2-0"]?.slice(0, 20), table.slice(0, 20), "导出应包含实操简答草稿 practicalAnswers");
+    assert.deepEqual(exported.practicalFills?.["4.1-0"], fills, "导出应包含填空内容 practicalFills");
+    assert.equal(exported.practice?.["2.2-1"]?.check?.code?.file, "2.2.2-ran-lab.html", "导出应包含核对结果 practice[*].check");
+    const imported = JSON.stringify({
+      practice: { "3.2-3": { done: true, lastAt: "2026-12-01" } },
+      practicalAnswers: { "2.2-3": "从别处导进来的一份草稿" },
+    });
+    const wrongBefore = (await store()).wrongBook?.length ?? 0;
+    await page.getByTestId("import-file").setInputFiles({ name: "备考报告-2026-12-01.json", mimeType: "application/json", buffer: Buffer.from(imported) });
+    await see("即将合并进本机数据");
+    await page.getByRole("button", { name: "确认导入" }).click();
+    await see("导入完成");
+    const si = await store();
+    assert.ok(si.practice?.["3.2-3"]?.done && si.practicalAnswers?.["2.2-3"] === "从别处导进来的一份草稿", "导入的实操进度与简答草稿应合并进 store");
+    assert.equal(si.wrongBook?.length, wrongBefore, "导入不应清空现有数据");
+    await page.getByTestId("import-file").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from("{oops") });
+    await see("不是有效的 JSON 文件");
     const before = (await store()).wrongBook?.length ?? 0;
     assert.ok(before > 0, "前置错题应非空");
     // 重练全部错题 → 自动开错题卷

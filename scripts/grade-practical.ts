@@ -124,8 +124,8 @@ function codeReport(q: string, check: NotebookCheck, submitted: SubmittedNoteboo
     for (const u of spec.units) {
       const vs = u.blanks.map((id) => g.verdicts[id]);
       if (vs.every((v) => v === "same")) continue;
-      // 标题本身是「说明 2分」这样的注释原文时，不再重复标分值
-      lines.push(`  ▸ ${u.label}${u.score !== null && !new RegExp(`${u.score}\\s*分$`).test(u.label) ? `（${u.score} 分）` : ""}`);
+      // 标题本身是「说明 2分（左闭右开）」这样的注释原文时，不再重复标分值
+      lines.push(`  ▸ ${u.label}${u.score !== null && !new RegExp(`(^|[^\\d.])${u.score}\\s*分`).test(u.label) ? `（${u.score} 分）` : ""}`);
       for (const id of u.blanks) {
         const v = g.verdicts[id];
         if (v === "same") continue;

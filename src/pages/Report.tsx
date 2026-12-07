@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
-import { ChevronDown, CircleCheck, TriangleAlert, Download, RotateCw, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, CircleCheck, Download, RotateCw, TriangleAlert, Upload, X } from "lucide-react";
 import { Card, CardHead, Badge, Btn, Ghost, PageHead, Donut } from "../components/ui";
 import ExamReview, { ReviewQuestion, type ReviewItem } from "../components/ExamReview";
 import { QUESTION_GROUPS } from "../data/content";
-import type { ExamMode } from "../lib/api";
+import type { ExamMode, Store } from "../lib/api";
+import { buildBackup, mergeBackup, mergeSummary, parseBackup } from "../lib/backup";
 import { isCorrect, resolveQuestion } from "../lib/questions";
 import { useStore } from "../lib/store";
 
@@ -24,6 +25,11 @@ export default function Report({
   const [openWrong, setOpenWrong] = useState<string | null>(null); // 展开中的错题 key
   const [showAllExams, setShowAllExams] = useState(false);
   const [reviewIdx, setReviewIdx] = useState<number | null>(null); // 回看中的历史场次（history 下标）
+  // 导入学习数据：选完文件先给出「会合并进来什么」，确认后才写入
+  const importRef = useRef<HTMLInputElement>(null);
+  const [pendingImport, setPendingImport] = useState<{ patch: Partial<Store>; summary: string } | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
+  const update = useStore((s) => s.update);
   const done = Object.values(store.practice).filter((p) => p.done).length;
   const total = QUESTION_GROUPS.reduce((n, g) => n + g.titles.length, 0);
   const mockScores = store.history.filter((h) => h.score !== null);
@@ -31,13 +37,13 @@ export default function Report({
   // 最近在前；保留原下标用于回看
   const exams = store.history.map((h, i) => ({ h, i })).reverse();
 
+  // 导出：本机全部学习数据（含实操的简答草稿、填空与核对结果），换设备时用「导入」并回去
   const exportReport = () => {
     const data = {
       exportedAt: new Date().toISOString(),
       practiceDone: done,
       practiceTotal: total,
-      history: store.history,
-      wrongBook: store.wrongBook,
+      ...buildBackup(store),
       note: "人工智能训练师三级备考平台 · 本地学习数据",
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -46,6 +52,32 @@ export default function Report({
     a.download = `备考报告-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
+  };
+
+  const onImportFile = async (file: File | undefined) => {
+    if (!file) return;
+    setImportNotice(null);
+    const parsed = parseBackup(await file.text());
+    if (!parsed.ok) {
+      setPendingImport(null);
+      setImportNotice(parsed.message);
+      return;
+    }
+    const { patch, report } = mergeBackup(useStore.getState(), parsed.data);
+    const summary = mergeSummary(report);
+    // 没有新内容就不必再确认
+    if (!summary) {
+      setPendingImport(null);
+      setImportNotice("没有新的内容需要合并（现有数据已是最新）");
+      return;
+    }
+    setPendingImport({ patch, summary });
+  };
+  const confirmImport = () => {
+    if (!pendingImport) return;
+    update(pendingImport.patch);
+    setPendingImport(null);
+    setImportNotice(`导入完成：${pendingImport.summary}`);
   };
 
   return (
@@ -59,9 +91,47 @@ export default function Report({
             <Btn onClick={exportReport}>
               <Download size={14} /> 导出报告
             </Btn>
+            <Btn onClick={() => importRef.current?.click()} title="把别处「导出报告」得到的 JSON 合并进本机数据，不清空现有内容">
+              <Upload size={14} /> 导入
+            </Btn>
           </>
         }
       />
+
+      <input
+        ref={importRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        data-testid="import-file"
+        onChange={(e) => {
+          void onImportFile(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      {(pendingImport || importNotice) && (
+        <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-surface border border-line" data-testid="import-panel">
+          <span className="text-xs text-ink2 leading-relaxed">
+            {pendingImport ? (
+              <>
+                即将合并进本机数据：<b className="text-ink1">{pendingImport.summary}</b>（同一题以导入的为准，现有内容不会被清空）
+              </>
+            ) : (
+              importNotice
+            )}
+          </span>
+          {pendingImport ? (
+            <div className="flex gap-2.5 shrink-0">
+              <Btn primary onClick={confirmImport}>
+                确认导入
+              </Btn>
+              <Btn onClick={() => setPendingImport(null)}>取消</Btn>
+            </div>
+          ) : (
+            <Ghost onClick={() => setImportNotice(null)}>关闭</Ghost>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-[320px_1fr_1fr_1fr] gap-3.5">
         <Card className="flex items-center gap-4">

@@ -14,6 +14,10 @@ import {
   AppWindow,
 } from "lucide-react";
 import { Card, CardHead, Badge, Btn, Ghost } from "../components/ui";
+import ShortAnswerCheck, { AnswerPrompt } from "../components/practical/ShortAnswerCheck";
+import OutlineFill from "../components/practical/OutlineFill";
+import NotebookImportCheck from "../components/practical/NotebookImportCheck";
+import { DatasetCard } from "../components/practical/DatasetTable";
 import { practicalTasks, QUESTION_GROUPS, taskSteps, type PracticalTask } from "../data/content";
 import { practicalRef } from "../lib/answers";
 import { useStore } from "../lib/store";
@@ -171,6 +175,7 @@ export default function PracticalExam({ initial }: { initial?: { groupId: string
   const official: PracticalTask | undefined = practicalTasks[`${group.id}.${sel.idx + 1}`];
   const steps = official?.requirements?.length ? official.requirements : taskSteps(group.id);
   const qKey = `${group.id}-${sel.idx}`;
+  const qid = `${group.id}.${sel.idx + 1}`;
   const refText = practicalRef.answers[`${group.id}.${sel.idx + 1}`] ?? "";
   const [showRef, setShowRef] = useState(() => new URLSearchParams(window.location.search).get("ref") === "1");
 
@@ -336,10 +341,15 @@ export default function PracticalExam({ initial }: { initial?: { groupId: string
             )}
           </Card>
 
+          {/* 核对功能（只增不改）：不是对应题型的组件自己不渲染；key 带上种类，切题时各自重置内部状态 */}
+          <NotebookImportCheck key={`code-${qKey}`} qKey={qKey} qid={qid} />
+          <OutlineFill key={`fill-${qKey}`} qKey={qKey} qid={qid} />
+
           {group.form !== "填空" && (
             <Card>
               <CardHead title="简答区" right={<Badge tone="warn">简答</Badge>} />
               <div className="text-xs text-ink2 mb-2">按题目要求简述思路或结论。</div>
+              <AnswerPrompt qid={qid} />
               <textarea
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
@@ -348,6 +358,8 @@ export default function PracticalExam({ initial }: { initial?: { groupId: string
               />
             </Card>
           )}
+          <ShortAnswerCheck key={`short-${qKey}`} qKey={qKey} qid={qid} draft={answer} />
+          <DatasetCard qid={qid} />
 
           <Card>
             <CardHead

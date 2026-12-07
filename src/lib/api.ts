@@ -2,6 +2,7 @@
 import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 export { invoke };
 import { listen } from "@tauri-apps/api/event";
+import type { PracticalCheck } from "./practical/records";
 
 export const isTauri = () => "__TAURI_INTERNALS__" in window;
 
@@ -148,7 +149,7 @@ export type ExamDetail = {
   total: number;
 };
 export type Store = {
-  practice: Record<string, { done: boolean; wrong?: boolean; lastAt: string }>;
+  practice: Record<string, { done: boolean; wrong?: boolean; lastAt: string; check?: PracticalCheck }>;
   history: { date: string; score: number | null; theory: number | null; practical: number | null; minutes: number; detail?: ExamDetail }[];
   wrongBook: { id: string; type: string; text: string; count: number }[];
   answerKey: { judge?: Record<string, string>; single?: Record<string, string>; multi?: Record<string, string> }; // 全真卷连续编号拆节存放（judge/single/multi 各按题型题号）
@@ -158,4 +159,5 @@ export type Store = {
   materialDirCustom: boolean; // 用户显式指认过素材目录（启动默认迁移不再覆盖）
   mockProfile: { ticket?: string; idTail?: string }; // 官方模拟平台登录信息（仅存本机，绝不进源码/云端）
   practicalAnswers: Record<string, string>; // 实操简答草稿 {"2.2-0": "文本"}（qKey → 内容）
+  practicalFills: Record<string, string[]>; // 实操填空题（4.x）各空的答案 {"4.1-0": ["", "", "", "", ""]}（qKey → 按空位顺序）
 };

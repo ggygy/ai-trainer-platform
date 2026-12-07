@@ -8,6 +8,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import pointsJson from "../../src/data/practicalPoints.json";
+import type { Store } from "../../src/lib/api";
+import { buildBackup, mergeBackup, mergeSummary, parseBackup } from "../../src/lib/backup";
 import { checkNotebook } from "../../src/lib/notebook/check";
 import { extractFills, fillCode } from "../../src/lib/notebook/cloze";
 import { evalCheck, evalChecks, missingFiles, type Check, type RunOutput } from "../../src/lib/notebook/expected";
@@ -269,6 +271,10 @@ group("简答要点对照");
 
   const manual = short("2.1.1", off, { "0.0.0": true, "1.0.2": true });
   check("手动改判 → 记为已覆盖（只有改判的那两条）", manual[0].points[0].by === "manual" && manual[1].points.find((p) => p.key === "1.0.2")?.by === "manual" && manual.flatMap((s) => s.points).filter((p) => p.by === "manual").length === 2, manual.map((s) => s.points.map((p) => p.by)));
+  // 认错了的也可以改判为「未覆盖」：不计分，估分随之下调
+  const demoted = short("2.1.1", read("short-2.1.1-ref.txt"), { "0.0.0": false, "0.0.1": false });
+  // 「每答对 1 点得 1 分，最高 2 分」：5 条改掉 2 条还剩 3 条，仍是满分；改掉 4 条只剩 1 分
+  check("手动改判为未覆盖 → 不计分：5 条改掉 2 条仍是 2 / 2，改掉 4 条是 1 / 2", demoted[0].hits === 3 && demoted[0].score === 2 && demoted[0].points[0].by === "manual" && short("2.1.1", read("short-2.1.1-ref.txt"), { "0.0.0": false, "0.0.1": false, "0.0.2": false, "0.0.3": false })[0].score === 1, [demoted[0].hits, demoted[0].score]);
 }
 
 {
@@ -328,6 +334,61 @@ group("填空题");
   const short = (docOf("4.2.5") as DocTemplate).fills.map((f, i) => matchFill(f, ["LabelImg", "CNN", "跨学科团队", "加密", "AR 和 VR"][i]));
   check("句中填空：「使用⟦1⟧等标注工具」只写其中一个、「AR/VR」写成「AR 和 VR」→ 已覆盖", short[0].state === "hit" && short[4].state === "hit" && short[2].state === "hit", states(short));
   check("句中填空：只写了半个（「加密技术」写成「加密」）→ 可能已覆盖", short[3].state === "maybe", states(short));
+}
+
+// ── 学习数据的导出 / 导入（成绩报告页）─────────────────────────────────────
+group("学习数据的导出 / 导入");
+{
+  const base = (): Store => ({
+    practice: { "2.2-0": { done: true, lastAt: "2026-12-01" } },
+    history: [{ date: "2026-12-01", score: 80, theory: null, practical: null, minutes: 60 }],
+    wrongBook: [{ id: "s5", type: "单选", text: "题干", count: 1 }],
+    answerKey: { judge: { "1": "√" } },
+    theoryDone: { s5: "2026-12-01" },
+    mastered: {},
+    materialDir: "/somewhere/materials",
+    materialDirCustom: true,
+    mockProfile: { ticket: "绝不能导出的凭据" },
+    practicalAnswers: { "2.2-0": "旧草稿" },
+    practicalFills: {},
+  });
+  const exported = buildBackup(base());
+  check(
+    "导出含全部学习数据，不含素材目录与模拟平台登录信息",
+    ["answerKey", "history", "mastered", "practice", "practicalAnswers", "practicalFills", "theoryDone", "wrongBook"].every((k) => k in exported) &&
+      Object.keys(exported).length === 8 &&
+      !JSON.stringify(exported).includes("凭据") &&
+      !JSON.stringify(exported).includes("/somewhere"),
+    Object.keys(exported),
+  );
+
+  check("读不了的 JSON 报错", parseBackup("{oops").ok === false && parseBackup("[1,2]").ok === false);
+  check("没有学习数据的 JSON 报错", parseBackup('{"foo":1}').ok === false);
+  const picked = parseBackup(JSON.stringify({ history: [null, { date: "x" }], practicalFills: { "4.1-0": ["a", 1, null], "4.2-0": "不是数组" }, wrongBook: [{ id: 5 }, { text: "没有 id" }, { id: "s9", count: 2 }] }));
+  check(
+    "结构不对的字段与条目被忽略，其余照常读入",
+    picked.ok && picked.data.history?.length === 1 && JSON.stringify(picked.data.practicalFills) === '{"4.1-0":["a","1",""]}' && picked.data.wrongBook?.length === 1,
+    picked,
+  );
+
+  const cur = base();
+  const inc = {
+    practice: { "2.2-0": { done: false, lastAt: "2026-11-01", check: { short: undefined } }, "3.2-3": { done: true, lastAt: "2026-11-02" } },
+    history: [...cur.history, { date: "2026-11-03", score: 70, theory: null, practical: null, minutes: 55 }],
+    wrongBook: [{ id: "s5", type: "单选", text: "题干", count: 4 }, { id: "s6", type: "单选", text: "新错题", count: 1 }, { id: "s7", type: "单选", text: "次数更少", count: 1 }],
+    practicalAnswers: { "2.2-0": "别处的草稿", "2.2-3": "新增草稿" },
+    practicalFills: { "4.1-0": ["", "b", "", "", ""] },
+    answerKey: { judge: { "2": "×" }, single: { "1": "A" } },
+  };
+  const { patch, report } = mergeBackup(cur, inc);
+  const p2 = { ...cur, ...patch } as Store;
+  check("考试场次按内容去重后追加", patch.history?.length === 2 && report.history === 1, patch.history);
+  check("错题同 id 取较大次数，新的追加", p2.wrongBook.find((w) => w.id === "s5")?.count === 4 && p2.wrongBook.find((w) => w.id === "s6")?.count === 1 && p2.wrongBook.length === 3, p2.wrongBook);
+  check("实操进度按键合并（导入的为准），核对结果跟着进来", p2.practice["2.2-0"].done === false && p2.practice["3.2-3"].done === true && "check" in p2.practice["2.2-0"], p2.practice);
+  check("简答草稿、填空、导入答案按键合并", p2.practicalAnswers["2.2-0"] === "别处的草稿" && p2.practicalAnswers["2.2-3"] === "新增草稿" && p2.practicalFills["4.1-0"]?.[1] === "b" && p2.answerKey.judge?.["1"] === "√" && p2.answerKey.judge?.["2"] === "×" && p2.answerKey.single?.["1"] === "A", [p2.practicalAnswers, p2.practicalFills, p2.answerKey]);
+  check("汇总报数", mergeSummary(report) === "考试记录 1 场、错题 2 条、实操进度 2 题、简答草稿 2 题、填空 1 题、导入答案 2 条", mergeSummary(report));
+  const again = mergeBackup({ ...base(), ...patch }, inc);
+  check("同一份文件再导一次：没有变化就不产生写入", Object.keys(again.patch).length === 0 && mergeSummary(again.report) === "", again);
 }
 
 // ── 可选：本机实跑 ─────────────────────────────────────────────────────────

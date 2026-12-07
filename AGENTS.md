@@ -15,10 +15,10 @@ source ~/.cargo/env && export PATH="$HOME/.nvm/versions/node/v22.12.0/bin:$PATH"
 npm run dev            # 仅前端（vite，端口 1420，浏览器可用，Tauri API 走 mock）
 npm run tauri dev      # 完整桌面应用（首次编译较慢，rsproxy 镜像已配置在 ~/.cargo/config.toml）
 npm run build          # tsc（严格模式）+ vite 生产构建 —— 交付前必跑
-npm run test:ui        # playwright-core + 系统 Edge 无头 E2E（10 场景，需 vite dev 已在 1420 运行）
+npm run test:ui        # playwright-core + 系统 Edge 无头 E2E（10 场景，需 vite dev 已在 1420 运行；T5 含实操核对，T8 含导出 / 导入）
 npm run test:full      # 全真模考完整回归：导入答案→官方卷 190 题全答→判分 100→落库（同样需 vite dev）
 npm run grade -- <文件>  # 实操答案离线核对：.ipynb / Jupyter 导出的 HTML / 简答 .txt / 桌面版导出的 JSON（--help 看全部选项）
-npm run test:grade     # 实操核对逻辑的自动检查（纯静态；-- --run 另在本机环境实跑 1.1.1 的两个样例）
+npm run test:grade     # 实操核对逻辑的自动检查（84 项，含学习数据导入导出；纯静态，-- --run 另在本机环境实跑 1.1.1 的两个样例）
 cd src-tauri && cargo check   # Rust 侧类型检查
 ```
 
@@ -32,7 +32,7 @@ src/
     theory.json          # 理论 900 题 {judge[300], single[300], multi[300]}；single/multi options 为 [字母,文本] 对
     mock190.json         # 官方模拟卷 190 题（第5部分），含官方答案；options 是纯文本数组（字母按序号生成）
     aiAnswers.json       # AI 生成的 900 题参考答案 {a: 答案, c: high|medium|low 置信度}
-    practicalAnswers.json# 实操 40 题官方参考答案，键 "2.2.1"；3.2.5 官方暂缺
+    practicalAnswers.json# 实操 40 题官方参考答案，键 "2.2.1"；3.2.5 的代码取自官方题干，第（2）部分官方未给
     content.ts           # 题组/依赖清单/考试信息/文案常量；理论学习树与课程由下列三个文件组装
     syllabus.json        # 官方《认定要素细目表》：5 大项/21 章节/300 细目点带分值（scripts/build-syllabus.mjs 生成）
     questionTags.json    # 900 题的章节标签（scripts/tag-questions.mjs 关键词+细目点名匹配）
@@ -45,7 +45,8 @@ src/
     datasets/             # 3.1.x 的 Excel 数据集（列式 JSON，3.1.3 约 860KB）
   lib/
     api.ts               # Tauri invoke 封装；isTauri() 为 false 时全部走浏览器 mock；Store 数据模型类型
-    store.ts             # zustand + persist 全局状态（localStorage "atp.store.v1"，信封格式）；写状态必须走 action
+    store.ts             # zustand + persist 全局状态（localStorage "atp.store.v1"，信封格式）；写状态必须走 action；practice[key].check 与 practicalFills 存实操核对结果与填空
+    backup.ts            # 学习数据的导出 / 导入（成绩报告页）：parseBackup 读文件、mergeBackup 并进现有数据（不清空）
     answers.ts           # 答案源合并：用户导入 > AI 参考（refAnswer，纯函数）
     questions.ts         # 按错题 key（j/s/m/oj/os/om+序号）反查题干/选项/答案/考点（答题回顾与错题展开共用）
     updater.ts           # 应用内更新封装（plugin-updater）：检查/下载进度/重启；APP_VERSION 取自 package.json
@@ -53,8 +54,10 @@ src/
     notebook/            # 代码题核对：template 解析模板 → cloze 逐空提取 → compare 逐空比对 → grade 判分并与运行结果合并；import 读 .ipynb / 导出的 HTML；expected 运行核对项
     shortanswer/         # 简答 / 填空核对：keys 提取关键词、match 要点对照（要点名、数值、关键词、相似度、区分词）、score 按官方口径估分
     practical/specs.ts   # 实操核对规格数据的唯一入口（判分逻辑是纯函数，不 import JSON，规格由调用方传入）
+    practical/records.ts # 核对结果在 store 里的类型（practice[qKey].check：short / fills / code 三种，可并存）
   pages/                 # 8 个页面组件；深链接 ?page=<id>&paper=official&group=2.2&idx=0&ref=1
   components/            # ui.tsx 基础件、exam-ui.tsx 考试件、ExamReview 答题回顾（考后逐题对照/错题展开/场次回看共用）、Sidebar（底部含检查更新入口）、UpdateModal 更新弹窗
+    practical/           # 实操页的核对卡片：ShortAnswerCheck 要点核对（含 AnswerPrompt 答题卷要求）、OutlineFill 填空、NotebookImportCheck 导入 .ipynb / HTML、DatasetTable 数据集（按需加载）、check-ui 共用小件
 src-tauri/src/commands/  # mod.rs 平台原语（shell_command：mac=zsh 登录壳 / win=cmd /C + CREATE_NO_WINDOW）
                          # env.rs 环境检测/安装（Python 优先 uv 托管：~/.local/bin/uv → uv python 3.13 → 应用专属 venv（mac ~/Library/Application Support/AI Trainer Prep/venv），检测/安装/Jupyter 一律 venv 优先，uv 失败回退系统 pip；（Python 候选探测：mac=python3，win=python→py -3→常见安装目录全路径回落；PEP 668 失败自动加 --break-system-packages；install_python 可应用内装 Python：win=winget/python.org 静默装、mac=下载官方 pkg 开图形安装器）
                          # jupyter.rs 子进程起停（端口 8889，stderr 流式解析 token；win 停止用 taskkill /T 杀进程树）
@@ -95,6 +98,10 @@ scripts/tsconfig.json   # scripts/ 下 TS 的类型检查配置（npm run test:g
 - UI 文案全部中文；数字用等宽字体（font-mono）。
 - 深链接参数是正式功能，改动页面初始状态逻辑时保持兼容。
 - 浏览器 mock 与 Tauri 真机行为有差异（安装/Jupyter 是假数据）；涉及 Rust 命令的改动需在 `npm run tauri dev` 真机里人工验证。
+- **实操页加卡片**：核对卡片（`components/practical/`）都挂在同一处，不是对应题型的要自己返回 null，否则别的题也会渲染出空卡片。
+  同一父节点下的 key 不能重复（切题时靠 key 重置内部状态，所以 key 带种类前缀）。E2E 的 T5 用
+  `page.locator("textarea")` / `page.locator("select").first()` 定位简答区和切题下拉，实操页上不要再加 `<textarea>`；
+  新加的 `<select>` 只能出现在特定题型里（数据集卡片只在 3.1.x）。
 - 考试交卷写历史的 effect 有 savedRef 守卫，重构时不要丢。
 - **应用内更新（ADR-0016）**：端点 `releases/latest/download/latest.json` 只命中非预发布 Release，
   快照上的清单不会推给用户；latest.json 由 build.yml 的 publish job 生成（版本号取 package.json）。

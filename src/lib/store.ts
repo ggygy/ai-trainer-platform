@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { persist, type PersistStorage } from "zustand/middleware";
 import type { ExamDetail, Store } from "./api";
+import type { PracticalCheck } from "./practical/records";
 
 type WrongItem = Store["wrongBook"][number];
 
@@ -24,6 +25,13 @@ type Actions = {
   setMaterialDir: (dir: string) => void;
   setMockProfile: (p: Partial<Store["mockProfile"]>) => void;
   savePracticalAnswer: (key: string, text: string) => void;
+  /** 填空题（4.x）各空的答案 */
+  savePracticalFills: (key: string, fills: string[]) => void;
+  /**
+   * 写入一道实操题的核对结果：按种类（简答 / 填空 / 代码）合并，没给的那种保留原样；
+   * 某一种传 undefined 表示清除它
+   */
+  setPracticeCheck: (key: string, check: PracticalCheck) => void;
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -63,6 +71,7 @@ export const useStore = create<Store & Actions>()(
       materialDirCustom: false,
       mockProfile: {},
       practicalAnswers: {},
+      practicalFills: {},
 
       update: (patch) => set(patch),
 
@@ -118,8 +127,9 @@ export const useStore = create<Store & Actions>()(
       toggleMastered: (id) =>
         set((s) => ({ mastered: { ...s.mastered, [id]: !s.mastered?.[id] } })),
 
+      // 保留条目上的其它字段（核对结果 check 等）
       markPracticeDone: (key) =>
-        set((s) => ({ practice: { ...s.practice, [key]: { done: true, lastAt: today() } } })),
+        set((s) => ({ practice: { ...s.practice, [key]: { ...s.practice[key], done: true, lastAt: today() } } })),
 
       setMaterialDir: (dir) => set({ materialDir: dir, materialDirCustom: true }),
 
@@ -127,6 +137,22 @@ export const useStore = create<Store & Actions>()(
 
       savePracticalAnswer: (key, text) =>
         set((s) => ({ practicalAnswers: { ...s.practicalAnswers, [key]: text } })),
+
+      savePracticalFills: (key, fills) =>
+        set((s) => ({ practicalFills: { ...s.practicalFills, [key]: fills } })),
+
+      setPracticeCheck: (key, check) =>
+        set((s) => {
+          const prev = s.practice[key];
+          const old = prev?.check ?? {};
+          const merged: PracticalCheck = {
+            short: "short" in check ? check.short : old.short,
+            fills: "fills" in check ? check.fills : old.fills,
+            code: "code" in check ? check.code : old.code,
+          };
+          const entry = { done: prev?.done ?? false, lastAt: prev?.lastAt ?? today(), ...(prev?.wrong !== undefined ? { wrong: prev.wrong } : {}) };
+          return { practice: { ...s.practice, [key]: { ...entry, ...(merged.short || merged.fills || merged.code ? { check: merged } : {}) } } };
+        }),
     }),
     {
       name: "atp.store.v1",

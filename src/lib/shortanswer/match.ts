@@ -422,13 +422,17 @@ function matchPoint(point: Point, a: string): Raw {
   return { state, by, score: Math.round(score * 100) / 100, range, number, hitKeys };
 }
 
-/** 中间结果 → 对外的结论：片段回取原文，本人手动改判的记为已覆盖 */
+/**
+ * 中间结果 → 对外的结论：片段回取原文。
+ * manual：true = 本人改判为已覆盖，false = 改判为未覆盖，undefined = 按自动比对
+ */
 function toResult(f: Folded, raw: Raw, from: number, key: string, manual: boolean | undefined, must?: string[]): PointResult {
+  const state: PointState = manual === undefined ? raw.state : manual ? "hit" : "miss";
   return {
     key,
-    state: manual ? "hit" : raw.state,
-    by: manual ? "manual" : raw.by,
-    score: manual ? 1 : raw.score,
+    state,
+    by: manual === undefined ? raw.by : "manual",
+    score: manual === undefined ? raw.score : manual ? 1 : 0,
     excerpt: raw.range ? excerpt(f, [raw.range[0] + from, raw.range[1] + from]) : null,
     number: raw.number,
     ...(raw.hitKeys.length ? { hitKeys: raw.hitKeys } : {}),
@@ -436,13 +440,13 @@ function toResult(f: Folded, raw: Raw, from: number, key: string, manual: boolea
   };
 }
 
-/** 单个填空（4.x）：没有要点名，看参考写法是否原样出现、关键词、相似度与区分词 */
-export function matchFill(fill: { ref: string | null; keys: string[]; must?: string[] }, answer: string): PointResult {
+/** 单个填空（4.x）：没有要点名，看参考写法是否原样出现、关键词、相似度与区分词。key 是空位序号，手动改判时用 */
+export function matchFill(fill: { ref: string | null; keys: string[]; must?: string[] }, answer: string, key = "", manual?: boolean): PointResult {
   const f = foldMap(answer);
-  return toResult(f, f.text ? matchPoint({ label: null, ref: fill.ref ?? "", keys: fill.keys, must: fill.must }, f.text) : MISS, 0, "", undefined, fill.must);
+  return toResult(f, f.text ? matchPoint({ label: null, ref: fill.ref ?? "", keys: fill.keys, must: fill.must }, f.text) : MISS, 0, key, manual, fill.must);
 }
 
-/** 一道题的简答对照。manual = 本人手动改判（键见 PointResult.key，true 算已覆盖） */
+/** 一道题的简答对照。manual = 本人手动改判（键见 PointResult.key：true 算已覆盖，false 算未覆盖，没有的按自动比对） */
 export function gradeShortAnswer(spec: PointsSpec, draft: string, manual: Record<string, boolean> = {}): ShortAnswerResult {
   const f = foldMap(draft);
   const spans = f.text ? sectionSpans(spec, f.text) : [];

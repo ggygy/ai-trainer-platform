@@ -17,7 +17,7 @@
    "openpyxl": "3.1.5",
    "onnxruntime": "1.31.0"
   },
-  "capturedAt": "2026-12-07 00:02",
+  "capturedAt": "2026-12-07 00:44",
   "generatedBy": "scripts/practical/build-expected.ts",
   "note": "cells = 参考答案实跑输出；files = 应生成的结果文件（rows = 数据行数）；checks = 运行核对项，取值即官方预期"
  },
@@ -97,7 +97,7 @@
      "value": 319
     }
    ],
-   "seconds": 1.4
+   "seconds": 1.5
   },
   "1.1.2": {
    "cells": [
@@ -379,7 +379,7 @@
      "value": 0
     }
    ],
-   "seconds": 1.9
+   "seconds": 2.1
   },
   "2.1.2": {
    "cells": [
@@ -888,7 +888,7 @@
      "tol": 0.01
     }
    ],
-   "seconds": 1.5
+   "seconds": 1.6
   },
   "3.2.2": {
    "cells": [
@@ -948,7 +948,7 @@
   "3.2.5": {
    "cells": [
     {
-     "stdout": "cost time:0.00347900390625\nsum:4\n",
+     "stdout": "cost time:0.003635883331298828\nsum:4\n",
      "images": 0
     }
    ],

@@ -59,8 +59,8 @@ const MAX_LEN = Math.max(...[...ALL].map((w) => w.length));
 
 export type Term = { text: string; lex: boolean };
 
-/** 最长匹配切词：词表词留下，宽泛词只当分隔；未命中的连续汉字串在虚词处断开 */
-function segment(run: string): Term[] {
+/** 最长匹配切词：词表词留下，宽泛词只当分隔；未命中的连续汉字串在虚词处断开。withStop = 宽泛词也留下 */
+function segment(run: string, withStop = false): Term[] {
   const out: Term[] = [];
   let buf = "";
   const flush = () => {
@@ -79,7 +79,7 @@ function segment(run: string): Term[] {
     }
     if (hit) {
       flush();
-      if (LEX.has(hit) && !STOP.has(hit)) out.push({ text: hit, lex: true });
+      if (withStop ? ALL.has(hit) : LEX.has(hit) && !STOP.has(hit)) out.push({ text: hit, lex: !STOP.has(hit) });
       i += hit.length;
     } else {
       if (GLUE.has(run[i])) flush();
@@ -126,6 +126,19 @@ export function unknownCounts(texts: readonly string[]): Map<string, number> {
     for (const term of seen) counts.set(term, (counts.get(term) ?? 0) + 1);
   }
   return counts;
+}
+
+/**
+ * 一段文字里的全部词（宽泛词、未知词都要，不处理小标题和引导字），去重、保持出现顺序。
+ * 填空题用它找「这一空独有的区分词」：「图像数据标注」与「视频数据标注」两句只差一个词，靠词表关键词分不开。
+ */
+export function allTerms(text: string): string[] {
+  const out = new Set<string>();
+  for (const part of plain(text).split(/[，。；、：:,;!！?？（）()\n「」“”"'·]/)) {
+    for (const m of part.matchAll(/[A-Za-z][A-Za-z0-9_./+#-]*|\d+(?:\.\d+)?/g)) out.add(m[0]);
+    for (const run of part.matchAll(/[\u4e00-\u9fa5]+/g)) for (const tok of segment(run[0], true)) if (tok.text.length >= 2) out.add(tok.text);
+  }
+  return [...out];
 }
 
 /** 提取识别关键词：去重后最多 max 个。keep 用来过滤没有词表背书的未知词（默认都留） */

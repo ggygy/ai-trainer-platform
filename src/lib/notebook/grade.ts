@@ -40,6 +40,8 @@ export type Grade = {
   /** 是否已合并运行结果 */
   verified: boolean;
   runtimeError: RuntimeError | null;
+  /** 运行输出是否与预期一致：true / false；没跑过或手头的输出不足以判断时为 null */
+  outputsOk: boolean | null;
 };
 
 export const VERDICT_LABEL: Record<FinalVerdict, string> = {
@@ -88,6 +90,7 @@ function fromExtraction(spec: NotebookSpec, extraction: Extraction, refs: BlankR
     lowConfidence: extraction.lowConfidence,
     verified: false,
     runtimeError: null,
+    outputsOk: null,
   };
 }
 
@@ -110,7 +113,8 @@ function tally(id: number, score: number | null, blanks: number[], verdicts: Rec
 }
 
 /**
- * 合并运行结果：报错行上的空位判为 error；没报错时「写法不同」的空位全部通过。
+ * 合并运行结果：报错行上的空位判为 error；没报错、输出也没发现问题时「写法不同」的空位全部通过。
+ * 输出与预期不一致（outputsOk = false）时，「写法不同」的空位保持待验证，交给本人对照输出。
  * 报错落在已给代码行上时无法归因到具体空位，只记录位置，待验证的空位保持待验证。
  */
 export function applyRuntime(spec: NotebookSpec, grade: Grade, error: RuntimeError | null, outputsOk: boolean | null): Grade {
@@ -132,5 +136,6 @@ export function applyRuntime(spec: NotebookSpec, grade: Grade, error: RuntimeErr
     pending: round(units.reduce((n, u) => n + u.pendingScore, 0)),
     verified: true,
     runtimeError: error,
+    outputsOk,
   };
 }

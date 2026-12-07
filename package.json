@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test:ui": "node scripts/ui-test.mjs",
-    "test:full": "node scripts/mock-full.mjs"
+    "test:full": "node scripts/mock-full.mjs",
+    "grade": "tsx scripts/grade-practical.ts",
+    "test:grade": "tsc -p scripts && tsx scripts/practical/grade-fixtures.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
@@ -26,6 +28,7 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.0.2",

@@ -30,3 +30,6 @@ src-tauri/gen/schemas/
 # 本地环境
 .env
 .env.*
+
+# Python 字节码
+__pycache__/

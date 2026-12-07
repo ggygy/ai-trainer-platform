@@ -17,6 +17,8 @@ npm run tauri dev      # 完整桌面应用（首次编译较慢，rsproxy 镜�
 npm run build          # tsc（严格模式）+ vite 生产构建 —— 交付前必跑
 npm run test:ui        # playwright-core + 系统 Edge 无头 E2E（10 场景，需 vite dev 已在 1420 运行）
 npm run test:full      # 全真模考完整回归：导入答案→官方卷 190 题全答→判分 100→落库（同样需 vite dev）
+npm run grade -- <文件>  # 实操答案离线核对：.ipynb / Jupyter 导出的 HTML / 简答 .txt / 桌面版导出的 JSON（--help 看全部选项）
+npm run test:grade     # 实操核对逻辑的自动检查（纯静态；-- --run 另在本机环境实跑 1.1.1 的两个样例）
 cd src-tauri && cargo check   # Rust 侧类型检查
 ```
 
@@ -35,12 +37,22 @@ src/
     syllabus.json        # 官方《认定要素细目表》：5 大项/21 章节/300 细目点带分值（scripts/build-syllabus.mjs 生成）
     questionTags.json    # 900 题的章节标签（scripts/tag-questions.mjs 关键词+细目点名匹配）
     lessons.json         # 21 篇章节讲义（每章 2500+ 字：本章定位/逐细目点讲解/易考点/对比记忆，均为提炼编写非官方原文；细目点清单用官方原文渲染）
+    practicalNotebooks.json # 实操核对规格（scripts/practical/ 生成后入库）：20 道代码题的模板单元格、所需包与素材
+    practicalBlanks.json  # 每个空的参考写法与等价写法
+    practicalExpected.json# 参考答案的实跑输出 + 应生成的结果文件 + 运行核对项（取值即官方预期）
+    practicalPoints.json  # 简答评分要点：按答题卷栏目分组，带官方评分口径（答对 N 点即可 / 小数点后 N 位正确）
+    practicalDocs.json    # 4.x 填空模板（每空的参考写法、识别关键词、区分词）与其余题的答题卷字段
+    datasets/             # 3.1.x 的 Excel 数据集（列式 JSON，3.1.3 约 860KB）
   lib/
     api.ts               # Tauri invoke 封装；isTauri() 为 false 时全部走浏览器 mock；Store 数据模型类型
     store.ts             # zustand + persist 全局状态（localStorage "atp.store.v1"，信封格式）；写状态必须走 action
     answers.ts           # 答案源合并：用户导入 > AI 参考（refAnswer，纯函数）
     questions.ts         # 按错题 key（j/s/m/oj/os/om+序号）反查题干/选项/答案/考点（答题回顾与错题展开共用）
     updater.ts           # 应用内更新封装（plugin-updater）：检查/下载进度/重启；APP_VERSION 取自 package.json
+    text.ts              # 文本归一化（norm / plain），题库比对与实操核对共用
+    notebook/            # 代码题核对：template 解析模板 → cloze 逐空提取 → compare 逐空比对 → grade 判分并与运行结果合并；import 读 .ipynb / 导出的 HTML；expected 运行核对项
+    shortanswer/         # 简答 / 填空核对：keys 提取关键词、match 要点对照（要点名、数值、关键词、相似度、区分词）、score 按官方口径估分
+    practical/specs.ts   # 实操核对规格数据的唯一入口（判分逻辑是纯函数，不 import JSON，规格由调用方传入）
   pages/                 # 8 个页面组件；深链接 ?page=<id>&paper=official&group=2.2&idx=0&ref=1
   components/            # ui.tsx 基础件、exam-ui.tsx 考试件、ExamReview 答题回顾（考后逐题对照/错题展开/场次回看共用）、Sidebar（底部含检查更新入口）、UpdateModal 更新弹窗
 src-tauri/src/commands/  # mod.rs 平台原语（shell_command：mac=zsh 登录壳 / win=cmd /C + CREATE_NO_WINDOW）
@@ -48,6 +60,10 @@ src-tauri/src/commands/  # mod.rs 平台原语（shell_command：mac=zsh 登录�
                          # jupyter.rs 子进程起停（端口 8889，stderr 流式解析 token；win 停止用 taskkill /T 杀进程树）
 scripts/ui-test.mjs      # E2E 测试（选择器若因 UI 改动失效需同步更新）
 scripts/mock-full.mjs    # 全真模考完整回归（190 题全卷）
+scripts/grade-practical.ts      # 实操答案离线核对 CLI（--run 用应用环境实跑并核对输出）
+scripts/practical/              # 规格生成脚本（build-*.ts/py）、人工维护的覆盖项（*-overrides.json、expected-checks.json）、run-notebook.py、grade-fixtures.ts
+scripts/fixtures/               # 核对逻辑的夹具（来源与预期见其中 README.md）
+scripts/tsconfig.json   # scripts/ 下 TS 的类型检查配置（npm run test:grade 会跑 tsc -p scripts）
 ```
 
 ## 架构决策记录（ADR）
@@ -65,6 +81,9 @@ scripts/mock-full.mjs    # 全真模考完整回归（190 题全卷）
 - 刷题统计口径（store.theoryDone）：非官方卷中**实际作答过**的题 + 理论学习页例题；官方卷 190 题不属于 900 题库，不计入。首页统计卡/今日任务/连续学习均由 store 真实推导，勿再硬编码演示数据。
 - 实操素材目录：`~/Desktop/codeing/AI/人工智能训练师三级上网素材`（Store.materialDir，可在环境助手更改）。
 - 源资料在上层目录 `../`（题库 docx、认定要素细目表、实操答案 PDF 等），不属于本仓库。
+- 实操核对：简答只按参考答案里写明的官方口径估分，没写口径的只统计覆盖了几条；换了说法的由本人手动改判，参考原文始终可展开。
+  3.2.5 第（2）部分官方没给参考答案，要点清单里那一栏标了 `unofficial`。4.x 填空各空的句式几乎一样，
+  靠「区分词」区分，答案里一个区分词都没有时至多算「可能已覆盖」。判分逻辑不 import JSON，规格数据只从 `lib/practical/specs.ts` 取。
 
 ## 约定与坑
 
@@ -96,3 +115,5 @@ scripts/mock-full.mjs    # 全真模考完整回归（190 题全卷）
 2. Rust 有改动时 `cargo check` 零警告。
 3. `npm run dev` 起服务后 `npm run test:ui` 10/10 通过、无页面 JS 报错（脚本会自动输出失败截图到 /tmp）。
 4. 数据文件（src/data/*.json）改动时，抽查界面渲染 + 相关测试场景。
+5. 改了实操核对（`src/lib/notebook/`、`src/lib/shortanswer/`、`src/lib/practical/`、`scripts/practical/`）后 `npm run test:grade` 全过；
+   核对项或实跑基线改了要重跑 `build-expected.ts`（它自带「每条核对项在基线上通过」的自检）。

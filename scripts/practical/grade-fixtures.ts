@@ -1,0 +1,362 @@
+// 核对逻辑的自动检查：拿 scripts/fixtures/ 里的样例过一遍判分内核，断言结论符合预期（桌面应用、网页版、离线脚本共用这一套内核）。
+// 运行：npm run test:grade            纯静态，不需要 Python
+//      npm run test:grade -- --run    另外在本机 Python 里实跑 1.1.1 的两个样例（需要应用装好的环境，见 grade-practical.ts 的 --run）
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import pointsJson from "../../src/data/practicalPoints.json";
+import { checkNotebook } from "../../src/lib/notebook/check";
+import { extractFills, fillCode } from "../../src/lib/notebook/cloze";
+import { evalCheck, evalChecks, missingFiles, type Check, type RunOutput } from "../../src/lib/notebook/expected";
+import { applyRuntime, gradeFills, gradeStatic, type FinalVerdict } from "../../src/lib/notebook/grade";
+import { parseNotebookFile, type CellOutput } from "../../src/lib/notebook/import";
+import { gradeShortAnswer, matchFill, type PointState } from "../../src/lib/shortanswer/match";
+import { decimalsTolerance, numberVerdict } from "../../src/lib/shortanswer/numbers";
+import { fillScore } from "../../src/lib/shortanswer/score";
+import { CODE_QUESTIONS, codeSpec, docOf, expectedOf, pointsOf, practicalReference, type DocTemplate } from "../../src/lib/practical/specs";
+
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "../fixtures");
+const read = (name: string) => readFileSync(join(FIXTURES, name), "utf8");
+const RUN = process.argv.includes("--run");
+
+let failed = 0;
+let passed = 0;
+function check(name: string, ok: boolean, detail?: unknown) {
+  if (ok) passed++;
+  else {
+    failed++;
+    console.error(`  ✗ ${name}${detail !== undefined ? `：${typeof detail === "string" ? detail : JSON.stringify(detail)}` : ""}`);
+  }
+}
+function group(title: string) {
+  console.log(`\n${title}`);
+}
+const states = (results: readonly { state: PointState }[]) => results.map((r) => r.state);
+function tally(verdicts: Record<number, FinalVerdict>) {
+  const out: Record<string, number> = {};
+  for (const v of Object.values(verdicts)) out[v] = (out[v] ?? 0) + 1;
+  return out;
+}
+const short = (q: string, draft: string, manual?: Record<string, boolean>) => gradeShortAnswer(pointsOf(q)!, draft, manual).sections;
+
+// ── 规格数据自检 ───────────────────────────────────────────────────────────
+group("规格数据");
+check("代码题 20 道", CODE_QUESTIONS.length === 20, CODE_QUESTIONS.length);
+const trouble: string[] = [];
+let blanks = 0;
+let checks = 0;
+for (const q of CODE_QUESTIONS) {
+  const { spec, refs } = codeSpec(q)!;
+  const expected = expectedOf(q);
+  blanks += spec.blanks.length;
+  spec.blanks.forEach((b) => {
+    if (!refs.ref[b.id]) trouble.push(`${q} 第 ${b.cell + 1} 格第 ${b.line + 1} 行没有参考写法`);
+  });
+  if (!expected) {
+    trouble.push(`${q} 没有预期输出`);
+    continue;
+  }
+  checks += expected.checks.length;
+  const names = expected.files.map((f) => f.name);
+  // 数据文件只记了行数、没存内容：核对项不能取它们的内容
+  const baseline: RunOutput = { cells: expected.cells, files: expected.fileHeads, filesKnown: true, fileNames: names };
+  const result = evalChecks(expected.checks, baseline);
+  if (result.failed) trouble.push(`${q} 的基线自己就没通过 ${result.failed} 条核对项`);
+  if (result.unknown) trouble.push(`${q} 有 ${result.unknown} 条核对项在基线里无从判断`);
+  const absent = (missingFiles(names, { ...baseline, fileNames: names.slice(1) }) ?? []).join();
+  if (absent !== (names[0] ?? "")) trouble.push(`${q} 结果文件清单对不上：少了第一个文件时报的是「${absent}」`);
+  for (const c of expected.checks) {
+    if (c.cell !== undefined && expected.cells[c.cell] === undefined) trouble.push(`${q} 核对项指向不存在的单元格 ${c.cell}`);
+    if (c.file !== undefined && !names.includes(c.file)) trouble.push(`${q} 核对项指向不在清单里的文件 ${c.file}`);
+  }
+}
+check("每道代码题都有参考写法，基线输出能通过全部核对项", trouble.length === 0, trouble.slice(0, 6));
+console.log(`  代码题 ${CODE_QUESTIONS.length} 道 · 空位 ${blanks} 个 · 核对项 ${checks} 条`);
+
+const pointQuestions = Object.keys((pointsJson as { points: Record<string, unknown> }).points);
+let pointCount = 0;
+const pointTrouble: string[] = [];
+for (const q of pointQuestions) {
+  for (const s of pointsOf(q)!.sections) {
+    const total = s.groups.reduce((n, g) => n + g.points.length, 0);
+    pointCount += total;
+    // 「答对 K 条得 M 分」里的 K 不能比要点总数还多
+    if (s.rule?.need != null && s.rule.need > total) pointTrouble.push(`${s.id} 要求答对 ${s.rule.need} 条，只有 ${total} 条要点`);
+    for (const g of s.groups) {
+      for (const p of g.points) {
+        if (p.number && !(p.number.decimals >= 1 && p.number.decimals <= 6)) pointTrouble.push(`${s.id} 数值口径异常`);
+        if (!p.label && !p.keys.length && !p.number && !p.numbers) pointTrouble.push(`${s.id} 有一条要点既没有要点名、关键词，也没有数值`);
+      }
+    }
+  }
+}
+check("简答要点都有可识别的依据，评分口径与要点数对得上", pointTrouble.length === 0, pointTrouble.slice(0, 6));
+console.log(`  简答要点 ${pointQuestions.length} 题 · ${pointCount} 条`);
+check("3.2.5 的「人机交互优化方案」标成了非官方参考", pointsOf("3.2.5")!.sections.some((s) => s.unofficial === true));
+
+const templates = ["4.1.1", "4.1.2", "4.1.3", "4.1.4", "4.1.5", "4.2.1", "4.2.2", "4.2.3", "4.2.4", "4.2.5"].map((q) => docOf(q) as DocTemplate);
+check(
+  "填空模板 10 份，每份 5 空，每空都有参考写法与区分词",
+  templates.every((t) => t.kind === "template" && t.fills.length === 5 && t.fills.every((f) => f.ref && f.must?.length)),
+);
+check("填空题每空 1 分、每份 5 分", templates.every((t) => t.score.per === 1 && t.score.total === 5));
+
+// ── 参考答案本身 → 全部命中 ────────────────────────────────────────────────
+group("参考答案本身");
+{
+  // 代码：把每空的参考写法填回模板再解析一遍
+  const notSame: string[] = [];
+  for (const q of CODE_QUESTIONS) {
+    const { spec, refs } = codeSpec(q)!;
+    const g = gradeStatic(spec, fillCode(spec, refs.ref.map((r) => r ?? "")), refs);
+    const bad = Object.values(g.verdicts).filter((v) => v !== "same").length;
+    if (bad || g.changed.length || g.lowConfidence) notSame.push(`${q} ${bad} 个空不是「与参考一致」${g.changed.length ? `，${g.changed.length} 行模板代码对不上` : ""}${g.lowConfidence ? "，行数对不上" : ""}`);
+  }
+  check(`20 道代码题：参考写法填回模板 → ${blanks} 个空全部「与参考一致」`, notSame.length === 0, notSame);
+
+  // 简答：非官方参考思路的栏除外（官方没给那一部分的答案）
+  const missed: string[] = [];
+  for (const q of pointQuestions) {
+    const spec = pointsOf(q)!;
+    gradeShortAnswer(spec, practicalReference[q] ?? "").sections.forEach((s, si) => {
+      if (spec.sections[si].unofficial) return;
+      s.points.filter((p) => p.state !== "hit").forEach((p) => missed.push(`${spec.sections[si].id} 第 ${Number(p.key.split(".")[2]) + 1} 条 ${p.state}`));
+    });
+  }
+  check("简答题：官方参考答案原文 → 每一条要点都命中", missed.length === 0, missed.slice(0, 8));
+
+  const notHit = templates.flatMap((t) => t.fills.filter((f) => matchFill(f, f.ref!).state !== "hit").map((f) => f.ref));
+  check("填空模板：参考写法原文 → 50 个空全部命中", notHit.length === 0, notHit);
+}
+
+// ── 代码题：静态逐空 ───────────────────────────────────────────────────────
+group("代码题 · 静态逐空");
+{
+  const { spec, refs } = codeSpec("1.1.1")!;
+  const ref = parseNotebookFile(read("1.1.1-ref.ipynb"), "1.1.1-ref.ipynb");
+  const wrong = parseNotebookFile(read("1.1.1-sample-wrong.ipynb"), "1.1.1-sample-wrong.ipynb");
+  const blankAt = (cell: number, line: number) => spec.blanks.find((b) => b.cell === cell && b.line === line)!;
+
+  const a = checkNotebook(spec, refs, expectedOf("1.1.1"), ref);
+  check("参考写法 → 22 个空全部「与参考一致」", Object.keys(a.grade.verdicts).length === 22 && Object.values(a.grade.verdicts).every((v) => v === "same"), tally(a.grade.verdicts));
+  check("参考写法 → 满分", a.grade.scoreMax === 22 && a.grade.earned === 22 && a.grade.pending === 0 && a.grade.changed.length === 0);
+  check("没带输出的 notebook 不做运行核对", a.run.ran === false && a.grade.verified === false && a.grade.outputsOk === null);
+
+  const b = checkNotebook(spec, refs, expectedOf("1.1.1"), wrong).grade;
+  const t = tally(b.verdicts);
+  check("样例：填错 1 空、留空 1 空、等价写法 1 空，改动模板代码波及同一行的 3 空", t.diff === 1 && t.empty === 1 && t.alt === 1 && t.lost === 3 && t.same === 16, t);
+  check("样例：改动模板代码的那一行被指出来", b.changed.length === 1 && b.changed[0].cell === 1 && b.changed[0].line === 2, b.changed);
+  check("样例：得分 17 / 22，还有 1 分待运行验证", b.scoreMax === 22 && b.earned === 17 && b.pending === 1, [b.earned, b.pending]);
+  const unitOf = (cell: number, line: number) => b.units.find((u) => spec.units.find((s) => s.id === u.id)!.blanks.includes(blankAt(cell, line).id))!;
+  const alt = unitOf(2, 5);
+  const lost = unitOf(1, 2);
+  check("等价写法的空按满分计；留空、模板被改动的空不得分", alt.earned === alt.score && lost.earned === 0 && lost.failed === 3 && unitOf(2, 9).earned === 0, [alt, lost]);
+
+  const byFills = gradeFills(spec, extractFills(spec, ref.cells.map((c) => c.code)).fills, refs);
+  check("作答器里由输入框内容直接判分，与导入 notebook 的结论一致", JSON.stringify(byFills.verdicts) === JSON.stringify(a.grade.verdicts));
+}
+
+// ── 代码题：与运行结果合并 ─────────────────────────────────────────────────
+group("代码题 · 与运行结果合并");
+{
+  const { spec, refs } = codeSpec("1.1.1")!;
+  const wrong = parseNotebookFile(read("1.1.1-sample-wrong.ipynb"), "x.ipynb");
+  const base = gradeStatic(spec, wrong.cells.map((c) => c.code), refs);
+  const diff = spec.blanks.find((b) => b.cell === 1 && b.line === 6)!.id;
+  check("样例里填错的那一空在第 2 格第 7 行，静态结论是「写法不同」", base.verdicts[diff] === "diff", base.verdicts[diff]);
+
+  const errored = applyRuntime(spec, base, { cell: 1, line: 6, message: "KeyError: 'x'" }, false);
+  check("报错落在「写法不同」的空上 → 判为运行报错", errored.verdicts[diff] === "error" && errored.runtimeError?.cell === 1 && errored.runtimeError.line === 6);
+  check("报错的空不得分，也不再 pending", errored.pending === 0 && errored.earned === 17);
+
+  const clean = applyRuntime(spec, base, null, true);
+  check("没报错、输出与预期一致 → 「写法不同」的空全部通过（17 + 1 = 18 分，不再 pending）", clean.verdicts[diff] === "ok" && clean.earned === 18 && clean.pending === 0, [clean.earned, clean.pending]);
+  check("手头的输出无从判断时同样放行", applyRuntime(spec, base, null, null).verdicts[diff] === "ok");
+
+  const mismatch = applyRuntime(spec, base, null, false);
+  check("输出与预期不一致 → 「写法不同」的空保持待验证，交本人对照输出", mismatch.verdicts[diff] === "diff" && mismatch.pending === 1 && mismatch.outputsOk === false);
+
+  const elsewhere = applyRuntime(spec, base, { cell: 3, line: 0, message: "NameError: y" }, false);
+  check("报错在别的行 → 待验证的空不受牵连，报错位置照记", elsewhere.verdicts[diff] === "diff" && elsewhere.runtimeError?.message === "NameError: y");
+}
+
+// ── 代码题：导入 HTML ──────────────────────────────────────────────────────
+group("代码题 · 导出 HTML 的导入");
+{
+  const { spec, refs } = codeSpec("2.2.2")!;
+  const expected = expectedOf("2.2.2")!;
+  const ipynb = parseNotebookFile(read("2.2.2-ref.ipynb"), "2.2.2-ref.ipynb");
+  const lab = parseNotebookFile(read("2.2.2-ran-lab.html"), "a.html");
+  const classic = parseNotebookFile(read("2.2.2-ran-classic.html"), "a.html");
+  check("JupyterLab 与经典两种模板导出的 HTML 都能读出代码单元格和输出", lab.cells.length === 1 && classic.cells.length === 1 && lab.ran && classic.ran);
+  check("读出的代码与 .ipynb 一致", lab.cells[0].code === ipynb.cells[0].code && classic.cells[0].code === ipynb.cells[0].code);
+  check("两种模板读出的输出一致，且不是空的", lab.cells[0].stdout === classic.cells[0].stdout && lab.cells[0].stdout.length === 721, lab.cells[0].stdout.length);
+  check("HTML 里没有报错", lab.cells[0].error === null && classic.cells[0].error === null);
+
+  const a = checkNotebook(spec, refs, expected, lab);
+  check("HTML 里 21 个空全部「与参考一致」", Object.keys(a.grade.verdicts).length === 21 && Object.values(a.grade.verdicts).every((v) => v === "same"));
+  check("2.2.2 的核对项都是结果文件里的数：只导入 HTML 时无从判断，也不算错", a.run.ran && a.run.failed === 0 && a.run.unknown === 4 && a.run.outputsOk === null && a.run.missingFiles === null, [a.run.failed, a.run.unknown]);
+
+  const names = expected.files.map((f) => f.name);
+  const b = checkNotebook(spec, refs, expected, lab, { contents: expected.fileHeads, names });
+  check("补上运行目录里的结果文件 → 4 条核对项全部通过", b.run.passed === 4 && b.run.unknown === 0 && b.run.outputsOk === true && b.run.missingFiles?.length === 0, [b.run.passed, b.run.unknown]);
+  const c = checkNotebook(spec, refs, expected, lab, {
+    contents: Object.fromEntries(Object.entries(expected.fileHeads).filter(([n]) => n !== "2.2.2_report.txt")),
+    names: names.filter((n) => n !== "2.2.2_report.txt"),
+  });
+  check("缺了结果文件 → 指出缺的是哪个", c.run.outputsOk === false && c.run.missingFiles?.join() === "2.2.2_report.txt", c.run.missingFiles);
+}
+
+// ── 运行核对 ───────────────────────────────────────────────────────────────
+group("运行核对（核对项）");
+{
+  const expected = expectedOf("1.1.1")!;
+  const baseline: RunOutput = { cells: expected.cells, files: expected.fileHeads, filesKnown: true };
+  const ok = evalChecks(expected.checks, baseline);
+  check("参考输出 → 9 条核对项全部通过", ok.passed === 9 && ok.failed === 0 && ok.unknown === 0 && ok.outputsOk === true, [ok.passed, ok.failed, ok.unknown]);
+
+  // 把「高风险患者占比」那一格输出里的 0.413 改成 0.4：对应的核对项要失败，其余照常
+  const cell = expected.checks.find((c) => c.value === 0.413)!.cell!;
+  const mutated: RunOutput = { ...baseline, cells: expected.cells.map((c, i) => (i === cell ? { ...c, stdout: c.stdout.replace("0.413", "0.4") } : c)) };
+  const bad = evalChecks(expected.checks, mutated);
+  const failedLabels = bad.outcomes.filter((o) => o.status === "fail").map((o) => o.check.label ?? o.check.text);
+  check("输出里的占比从 0.413 变成 0.4 → 只有这一条未通过", bad.failed === 1 && failedLabels[0] === "高风险患者占比" && bad.outputsOk === false, failedLabels);
+
+  const none = evalChecks(expected.checks, { cells: [], files: {}, filesKnown: false });
+  check("没有输出 → 全部无从判断，而不是判错", none.unknown === 9 && none.failed === 0 && none.outputsOk === null);
+
+  const hit = (line: string, check: Check) => evalCheck(check, { cells: [{ stdout: line }], files: {}, filesKnown: false });
+  const three = { cell: 0, text: "训练集得分", value: 0.826001578671067, decimals: 3 };
+  check("「小数点后 3 位正确」：0.826 通过，0.827 不通过", hit("训练集得分: 0.826", three).ok && !hit("训练集得分: 0.827", three).ok);
+  const one = { cell: 0, text: "recall", value: 0.95, decimals: 1 };
+  check("「小数点后第 1 位正确」：0.94 通过，0.89 不通过", hit("recall 0.94", one).ok && !hit("recall 0.89", one).ok);
+  check("容差 = 该位的半个单位", decimalsTolerance(1) === 0.05 && decimalsTolerance(3) === 0.0005);
+  const row = { cell: 0, text: "处理后数据行数", value: [305, 13] };
+  check("一行里有两个数：两个都对才算", hit("处理后数据行数: 305, 删除的行数: 13", row).ok && !hit("处理后数据行数: 305, 删除的行数: 14", row).ok);
+  const pat = { cell: 0, pattern: "准确率[:：]\\s*(\\d+\\.\\d+)", value: 0.95 };
+  check("正则取数", hit("准确率: 0.95", pat).ok && !hit("准确率: 0.90", pat).ok);
+  const report = { file: "r.txt", text: "训练集得分", value: 0.826 };
+  const dir = (output: Partial<RunOutput>) => evalChecks([report], { cells: [], files: {}, filesKnown: false, ...output });
+  check("结果文件在、只是内容读不出来（模型文件、大数据文件）→ 无从判断；看得到目录又确实没有 → 未通过；看不到目录 → 无从判断", dir({ fileNames: ["r.txt"] }).unknown === 1 && dir({ filesKnown: true }).failed === 1 && dir({}).unknown === 1 && dir({ files: { "r.txt": "训练集得分: 0.826" }, fileNames: ["r.txt"] }).passed === 1, [dir({ fileNames: ["r.txt"] }), dir({ filesKnown: true })]);
+  const text = { cell: 0, text: "清洗后的数据已保存" };
+  check("只要求出现某句话", hit("清洗后的数据已保存到 a.csv", text).ok && !hit("保存失败", text).ok && hit("保存失败", text).found === false);
+
+  check("数值核对：容差内 / 外；一个期望值时答案里有任意一个数在容差内即可", numberVerdict(0.826, 3, [0.826]).ok && !numberVerdict(0.826, 3, [0.827]).ok && numberVerdict([0.826, 0.79], 3, [0.79, 0.826]).ok);
+  const off = numberVerdict([0.826, 0.79], 3, [0.826, 0.709]);
+  check("数值核对：指出差的是哪个数", !off.ok && off.missing.join() === "0.79", off);
+  check("数值核对：提示性数值的容差（2% 与 0.05 取大）", numberVerdict(5000, null, [4950]).ok && !numberVerdict(5000, null, [4800]).ok && numberVerdict(0.698, null, [0.72]).ok && !numberVerdict(0.698, null, [0.8]).ok);
+}
+
+// ── 简答要点对照 ───────────────────────────────────────────────────────────
+group("简答要点对照");
+{
+  const draft = read("short-2.1.1-ref.txt");
+  const ref = short("2.1.1", draft);
+  check("参考答案原文 → 12 条要点全部命中", ref.every((s) => s.hits === s.total), ref.map((s) => [s.hits, s.total]));
+  check("按「答对 2 点 / 3 点即可」估分：2 / 2、3 / 3", ref[0].score === 2 && ref[1].score === 3, ref.map((s) => [s.score, s.max]));
+
+  const para = short("2.1.1", read("short-2.1.1-paraphrase.txt"));
+  check("换一种说法 → 没有被判成「未覆盖」的", para.every((s) => states(s.points).every((x) => x !== "miss")), para.map((s) => states(s.points)));
+  check("换一种说法 → 说法差别大的标为「可能已覆盖」，待本人确认", para.reduce((n, s) => n + s.maybes, 0) >= 3, para.map((s) => [s.hits, s.maybes]));
+  check("「可能已覆盖」不计分：标注规范命中 5 条 → 估满 3 分；清洗规范按命中数给", para[1].score === 3 && para[0].score === para[0].hits, para.map((s) => [s.score, s.max]));
+
+  const off = read("short-2.1.1-unrelated.txt");
+  const unrelated = short("2.1.1", off);
+  check("无关文本 → 全部未覆盖，估分 0", unrelated.every((s) => s.hits === 0 && s.maybes === 0 && s.score === 0), unrelated.map((s) => [s.hits, s.maybes]));
+
+  const manual = short("2.1.1", off, { "0.0.0": true, "1.0.2": true });
+  check("手动改判 → 记为已覆盖（只有改判的那两条）", manual[0].points[0].by === "manual" && manual[1].points.find((p) => p.key === "1.0.2")?.by === "manual" && manual.flatMap((s) => s.points).filter((p) => p.by === "manual").length === 2, manual.map((s) => s.points.map((p) => p.by)));
+}
+
+{
+  const spec = pointsOf("2.2.2")!;
+  const ok = short("2.2.2", read("short-2.2.2-numbers-ok.txt"));
+  check("模型性能写成 0.826 / 0.790（官方：小数点后 3 位正确）→ 命中", ok[0].hits === 2 && ok[0].points.every((p) => p.by === "number" && p.number?.ok === true), ok[0].points.map((p) => [p.state, p.by]));
+  const off = short("2.2.2", read("short-2.2.2-numbers-off.txt"));
+  check("模型性能写成 0.862 / 0.709 → 未覆盖，并给出参考数值", off[0].hits === 0 && off[0].points.every((p) => p.state === "miss" && p.number?.ok === false && p.number.missing.length === 1), off[0].points.map((p) => p.number));
+  check("模型性能没写评分口径 → 只统计覆盖了几条，不给分", ok[0].score === null && ok[0].max === null);
+  check("2.2.2 其余两栏：错误分析 3/3、改进建议 6/6", ok[1].hits === 3 && ok[2].hits === 6, ok.map((s) => [s.hits, s.total]));
+  void spec;
+
+  const isolated = short("2.2.2", "1、模型性能\n训练集得分: 0.826\n测试集得分: 0.790\n2、错误分析\n（略）\n3、改进建议\n（略）");
+  check("「训练集 / 测试集」只出现在模型性能栏 → 不会被算成错误分析里的「过拟合」", isolated[0].hits === 2 && isolated[1].points[0].state === "miss", isolated[1].points.map((p) => p.state));
+
+  const table = short("2.2.1", read("short-2.2.1-table.txt"))[0];
+  const labels = pointsOf("2.2.1")!.sections[0].groups[0].points.map((p) => p.label);
+  check("贴一张 sklearn 分类报告表格（官方：小数点后第 1 位正确）→ 8 条全部命中", table.hits === 8, table.points.map((p, i) => [labels[i], p.state]));
+  const tableOff = short("2.2.1", read("short-2.2.1-table-off.txt"))[0];
+  check("表里把 0.14 写成 0.41 → 只有「类别 1 的 recall」未覆盖", tableOff.hits === 7 && tableOff.points[5].state === "miss" && tableOff.points[5].number?.missing.join() === "0.14", tableOff.points.map((p) => p.state));
+}
+
+{
+  const ref = short("3.1.3", read("short-3.1.3-ref.txt"));
+  check("3.1.3 参考原文 → 分析报告 7/7、优化方向 6/6", ref[0].hits === 7 && ref[1].hits === 6, ref.map((s) => [s.hits, s.total]));
+  const para = short("3.1.3", read("short-3.1.3-paraphrase.txt"));
+  check("3.1.3 换一种说法 → 分析报告基本都认出来，优化方向认出写了的 3 条", para[0].hits + para[0].maybes >= 6 && para[1].hits === 3, para.map((s) => [s.hits, s.maybes, s.total]));
+  check("「仅需回答 3 个优化方向」但没写分值 → 只提示覆盖了几条", para[1].score === null && para[1].basis?.includes("仅需回答 3 个") === true, para[1].basis);
+  const withNumbers = para[0].points.filter((p) => p.number);
+  check("带参考数值的要点：写了数就顺带核对（5000 步、1100 步、0.698 秒）", withNumbers.length >= 3 && withNumbers.every((p) => p.number?.ok), withNumbers.map((p) => p.number));
+}
+
+// ── 填空题 ─────────────────────────────────────────────────────────────────
+group("填空题");
+{
+  const doc = docOf("4.1.1") as DocTemplate;
+  const answers = read("fills-4.1.1.txt").trimEnd().split("\n");
+  const results = doc.fills.map((f, i) => matchFill(f, answers[i] ?? ""));
+  check("照参考填 / 换说法 → 已覆盖", [0, 1, 2, 4].every((i) => results[i].state === "hit"), states(results));
+  check("把「视频数据标注」填到「图像」那一空 → 至多「可能已覆盖」，并点出缺的区分词", results[3].state === "maybe" && results[3].must?.includes("图像") === true, results[3]);
+  const score = fillScore(results);
+  check("「可能已覆盖」的空按一半计：4.5 / 5", score.hits === 4 && score.maybes === 1 && score.score === 4.5 && score.max === 5, score);
+
+  const pandas = docOf("4.1.4") as DocTemplate;
+  const shifted = pandas.fills.map((f, i) => matchFill(f, pandas.fills[(i + 1) % 5].ref!));
+  check("4.1.4 五个空的答案整体错位一格 → 没有一个被判成已覆盖", shifted.every((r) => r.state !== "hit") && fillScore(shifted).hits === 0, states(shifted));
+  const allShifted = templates.map((t) => t.fills.map((f, i) => matchFill(f, t.fills[(i + 1) % 5].ref!).state));
+  check("10 份模板都把答案整体错位一格 → 50 个空里没有一个被判成已覆盖", allShifted.flat().every((s) => s !== "hit"), allShifted.map((s) => s.join("")));
+  const exact = pandas.fills.map((f) => matchFill(f, f.ref!));
+  check("4.1.4 照参考填 → 5 / 5", exact.every((r) => r.state === "hit") && fillScore(exact).score === 5, states(exact));
+  const paraphrased = pandas.fills.map((f, i) => matchFill(f, i === 2 ? "学会用 Pandas 做数据转换" : f.ref!));
+  check("4.1.4 第 3 空换说法（带着「转换」）→ 仍然 5 / 5", paraphrased.every((r) => r.state === "hit"), states(paraphrased));
+  const empty = pandas.fills.map((f) => matchFill(f, ""));
+  check("没填 → 全部未覆盖，0 分", empty.every((r) => r.state === "miss") && fillScore(empty).score === 0);
+
+  // 4.2.5 是句中填空：短答案、并列选项
+  const short = (docOf("4.2.5") as DocTemplate).fills.map((f, i) => matchFill(f, ["LabelImg", "CNN", "跨学科团队", "加密", "AR 和 VR"][i]));
+  check("句中填空：「使用⟦1⟧等标注工具」只写其中一个、「AR/VR」写成「AR 和 VR」→ 已覆盖", short[0].state === "hit" && short[4].state === "hit" && short[2].state === "hit", states(short));
+  check("句中填空：只写了半个（「加密技术」写成「加密」）→ 可能已覆盖", short[3].state === "maybe", states(short));
+}
+
+// ── 可选：本机实跑 ─────────────────────────────────────────────────────────
+if (RUN) {
+  group("本机实跑（--run）");
+  const python = process.env.ATP_PYTHON ?? join(homedir(), "Library/Application Support/AI Trainer Prep/venv/bin/python");
+  if (!existsSync(python)) {
+    check(`找不到应用的 Python 环境：${python}`, false);
+  } else {
+    const { spec, refs } = codeSpec("1.1.1")!;
+    const expected = expectedOf("1.1.1")!;
+    const runner = join(dirname(fileURLToPath(import.meta.url)), "run-notebook.py");
+    type Run = { cells: { stdout: string; error: { ename: string; evalue: string; line0: number | null } | null }[]; files: string[]; fileHeads: Record<string, string>; fileRows: Record<string, number> };
+    const grade = (name: string) => {
+      const submitted = parseNotebookFile(read(name), name);
+      const out = JSON.parse(execFileSync(python, [runner, "1.1.1", join(FIXTURES, name)], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })) as Run;
+      // 实跑的输出按单元格顺序对应回文件里的代码单元格（两边都跳过了空白单元格）
+      const cells: CellOutput[] = submitted.cells.map((c, i) => ({ ...c, stdout: out.cells[i]?.stdout ?? "", error: out.cells[i]?.error ?? null }));
+      return { check: checkNotebook(spec, refs, expected, { cells, ran: true }, { contents: out.fileHeads, names: out.files }), rows: out.fileRows };
+    };
+    const a = grade("1.1.1-ref.ipynb");
+    check("参考写法实跑 → 没有报错，9 条核对项全过，结果文件齐全，满分", a.check.grade.runtimeError === null && a.check.run.outputsOk === true && a.check.run.passed === 9 && a.check.grade.earned === 22, [a.check.run.passed, a.check.run.failed, a.check.run.missingFiles]);
+    check("参考写法实跑 → 结果文件行数与基线一致", a.rows["2.1.1_cleaned_data.csv"] === expected.files.find((f) => f.name === "2.1.1_cleaned_data.csv")?.rows, a.rows);
+    const b = grade("1.1.1-sample-wrong.ipynb");
+    const wrong = spec.blanks.find((x) => x.cell === 1 && x.line === 6)!.id;
+    check("样例实跑 → 报错定位到填错的那一空", b.check.grade.verdicts[wrong] === "error" && b.check.grade.runtimeError?.cell === 1, b.check.grade.runtimeError);
+    check("样例实跑 → 输出与预期不一致", b.check.run.outputsOk === false && b.check.run.failed > 0, [b.check.run.passed, b.check.run.failed]);
+  }
+}
+
+console.log(`\n${failed ? `✗ ${failed} 项未通过` : "✓ 全部通过"}（通过 ${passed} 项${RUN ? "，含本机实跑" : ""}）`);
+process.exit(failed ? 1 : 0);

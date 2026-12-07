@@ -6,9 +6,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BLANK_RUN, bracketDelta, parseTemplate, splitTrailingComment, type NotebookSpec } from "../../src/lib/notebook/template";
+import { bracketDelta, parseTemplate, splitTrailingComment, type NotebookSpec } from "../../src/lib/notebook/template";
 import { fillCode, matchTemplateLine, matchTemplateCell, squashCode } from "../../src/lib/notebook/cloze";
-import { normalizeCode } from "../../src/lib/notebook/compare";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const argv = process.argv.slice(2);
@@ -52,9 +51,9 @@ const RUNTIME: Record<string, { packages: string[]; pure?: string[]; onnx?: bool
   "3.2.5": { packages: ["numpy", "opencv-python"], onnx: true },
 };
 
-/** 人工复核后的按行覆盖：键为「单元格:行号（0 起）」，值为该行各空位的参考写法；加 @alts 后缀的是可接受的等价写法（按空位） */
+/** 人工复核后的按行覆盖（ref-overrides.json）：键为「单元格:行号（0 起）」，值为该行各空位的参考写法；加 @alts 后缀的是可接受的等价写法（每个空位一个数组） */
 const OVERRIDES_FILE = join(ROOT, "scripts/practical/ref-overrides.json");
-const overrides: Record<string, Record<string, string[]>> = existsSync(OVERRIDES_FILE) ? JSON.parse(readFileSync(OVERRIDES_FILE, "utf8")) : {};
+const overrides: Record<string, Record<string, string[] | string[][]>> = existsSync(OVERRIDES_FILE) ? JSON.parse(readFileSync(OVERRIDES_FILE, "utf8")) : {};
 
 /** 官方模板自身的笔误：按「查找串 → 替换串」修正该行（修正后界面会提示原题此处有笔误） */
 const PATCHES: Record<string, Record<string, { find: string; replace: string; note: string }>> = {
@@ -272,11 +271,11 @@ for (const q of Object.keys(REF_SOURCE)) {
     for (const b of mine) byLine.set(b.line, [...(byLine.get(b.line) ?? []), b]);
     for (const [line, bs] of byLine) {
       const key = `${ci}:${line}`;
-      const ov = overrides[q]?.[key];
+      const ov = overrides[q]?.[key] as string[] | undefined;
       const got = ov ?? aligned.get(key);
       if (got) bs.forEach((b, i) => (fills[b.id] = got[i] ?? ""));
       else unresolved++;
-      const alt = overrides[q]?.[`${key}@alts`];
+      const alt = overrides[q]?.[`${key}@alts`] as string[][] | undefined;
       if (alt) bs.forEach((b, i) => alt[i]?.length && (alts[b.id] = alt[i]));
     }
     // 整格兜底：行对齐失败的空位再用整格匹配补一次

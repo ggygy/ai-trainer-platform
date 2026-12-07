@@ -218,6 +218,7 @@ const cleanTitle = (s: string) => s.replace(/[（(][^）)]*[）)]/g, "").replace
 function assembleFlow(q: string, lines: Line[], fields: string[]): { note: string | null; sections: Section[] } {
   const sections: Section[] = [];
   let sink: ReturnType<typeof itemSink> | null = null;
+  // sink 由 open 返回后再赋值：在闭包里赋值的话，TS 会一直把它当成 null
   const open = (field: string, intro: string) => {
     const ref = refRule(intro);
     const sheet = sheetRule(field);
@@ -225,22 +226,22 @@ function assembleFlow(q: string, lines: Line[], fields: string[]): { note: strin
     sec.rule = sheet ? { ...sheet, need: sheet.need ?? ref?.need ?? null } : ref ? rule(ref.need, null, null, ref.text) : null;
     sec.note = ref?.text ?? null;
     sections.push(sec);
-    sink = itemSink(sec);
+    return itemSink(sec);
   };
-  lines.forEach((l, i) => {
+  for (const [i, l] of lines.entries()) {
     if (SECTION_MARK.test(l.raw)) {
       sink?.flush();
-      open(fields[sections.length] ?? "", l.raw.replace(SECTION_MARK, "").trim());
-    } else {
-      if (!sink) {
-        // 3.2.x：没有「（1）」标记，开头那句总标题就是这一栏的题目要求
-        const asIntro = l.label !== null && l.rest === "";
-        open(fields[0] ?? "", asIntro ? l.raw : "");
-        if (asIntro) return;
-      }
-      sink!.line(l, lines[i + 1]);
+      sink = open(fields[sections.length] ?? "", l.raw.replace(SECTION_MARK, "").trim());
+      continue;
     }
-  });
+    if (!sink) {
+      // 3.2.x：没有「（1）」标记，开头那句总标题就是这一栏的题目要求
+      const asIntro = l.label !== null && l.rest === "";
+      sink = open(fields[0] ?? "", asIntro ? l.raw : "");
+      if (asIntro) continue;
+    }
+    sink.line(l, lines[i + 1]);
+  }
   sink?.flush();
   return { note: null, sections };
 }
@@ -249,14 +250,14 @@ function assembleFlow(q: string, lines: Line[], fields: string[]): { note: strin
 function assembleStandards(q: string, lines: Line[], fields: string[]): { note: string | null; sections: Section[] } {
   const sections: Section[] = [];
   let sink: ReturnType<typeof itemSink> | null = null;
-  lines.forEach((l, i) => {
+  for (const [i, l] of lines.entries()) {
     const block = /^([^（(]+)[（(]([^）)]*答对[^）)]*)[）)]\s*$/.exec(l.raw);
     const bare = !l.numbered && l.label === null && l.raw.length <= 12 && lines[i + 1]?.numbered;
     if (block || bare) {
       const title = (block?.[1] ?? l.raw).trim();
       const previous = sections[sections.length - 1];
       // 2.1.5：参考答案把标注规范写成先后两块，并入同一栏
-      if (previous && previous.title.includes(title)) return;
+      if (previous && previous.title.includes(title)) continue;
       sink?.flush();
       const field = fields[sections.length] ?? "";
       const sheet = sheetRule(field);
@@ -266,10 +267,10 @@ function assembleStandards(q: string, lines: Line[], fields: string[]): { note: 
       sec.note = ref?.text ?? null;
       sections.push(sec);
       sink = itemSink(sec);
-      return;
+      continue;
     }
-    if (sink) sink.line(l, lines[i + 1]);
-  });
+    sink?.line(l, lines[i + 1]);
+  }
   sink?.flush();
   return { note: null, sections };
 }
@@ -337,7 +338,7 @@ function assembleReport(q: string, lines: Line[], fields: string[]): { note: str
     if (direction) sink!.add(makePoint(direction.label, [`优化方向：${direction.label}`, ...direction.body].join("\n")));
     direction = null;
   };
-  lines.forEach((l, i) => {
+  for (const [i, l] of lines.entries()) {
     if (SECTION_MARK.test(l.raw)) {
       flushDirection();
       sink?.flush();
@@ -350,19 +351,19 @@ function assembleReport(q: string, lines: Line[], fields: string[]): { note: str
       sec.note = ref?.text ?? null;
       sections.push(sec);
       sink = itemSink(sec);
-      return;
+      continue;
     }
-    if (!sink) return;
+    if (!sink) continue;
     if (/优化方向/.test(sections[sections.length - 1].title) || /优化方向/.test(sections[sections.length - 1].intro)) {
       const title = l.body.replace(/^优化方向\s*\d{0,2}\s*[.、：:]?\s*/, "").replace(/[：:]$/, "").trim();
       if (/^优化方向/.test(l.raw) || (l.numbered && title && !/[，。；]/.test(title) && title.length <= 30)) {
         flushDirection();
         direction = { label: title, body: [] };
       } else if (direction) direction.body.push(l.raw);
-      return;
+      continue;
     }
     sink.line(l, lines[i + 1]);
-  });
+  }
   flushDirection();
   sink?.flush();
   return { note: null, sections };

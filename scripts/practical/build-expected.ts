@@ -23,7 +23,8 @@ let failed = 0;
 for (const q of Object.keys(raw.runs).sort()) {
   const run = raw.runs[q];
   const list = (checks[q] as Check[] | undefined) ?? [];
-  const output: RunOutput = { cells: run.cells, files: run.fileHeads };
+  // 基线上所有来源都在：数据文件只记了行数（没有内容），核对项不能取它们的内容
+  const output: RunOutput = { cells: run.cells, files: run.fileHeads, filesKnown: true, fileNames: run.files };
   const bad = list.filter((c) => !evalCheck(c, output).ok);
   failed += bad.length;
   // 预测结果明细（一列数字）对人工对照没有帮助，只带报告类文本的开头
@@ -54,4 +55,6 @@ writeFileSync(
     1,
   ) + "\n",
 );
-console.log(`\n✓ practicalExpected.json：${Object.keys(expected).length} 题，核对项 ${Object.values(checks).flat().length} 条，全部在基线上通过`);
+// expected-checks.json 里除了题号还有一条 _comment 说明，不算核对项
+const total = Object.values(checks).filter(Array.isArray).flat().length;
+console.log(`\n✓ practicalExpected.json：${Object.keys(expected).length} 题，核对项 ${total} 条，全部在基线上通过`);

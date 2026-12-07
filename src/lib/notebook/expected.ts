@@ -1,4 +1,4 @@
-// 代码题的运行核对：把一次运行的输出与结果文件，对照基线里的核对项（关键数值 / 关键文字 / 应生成的文件）。
+// 代码题的运行核对：把一次运行得到的输出与结果文件，对照基线里的核对项（关键数值 / 关键文字 / 应生成的文件）。
 // 基线是参考答案的实跑结果（scripts/practical/capture-expected.py），核对项人工整理在 scripts/practical/expected-checks.json。
 // 纯函数、不 import JSON：核对项与运行输出都由调用方传入。
 
@@ -20,13 +20,32 @@ export type Check = {
   decimals?: number;
 };
 
-/** 一次运行得到的输出：各单元格的 stdout 与工作目录里文本文件的内容 */
+/** 一道题的预期输出：参考答案实跑的输出 + 应生成的结果文件 + 核对项 */
+export type Expected = {
+  cells: { stdout: string; images: number }[];
+  files: { name: string; rows?: number }[];
+  fileHeads: Record<string, string>;
+  checks: Check[];
+  seconds: number;
+};
+
+/**
+ * 一次运行得到的输出：各单元格的 stdout 与工作目录里文本文件的内容。
+ * filesKnown = false 表示看不到工作目录（比如只导出了 HTML），结果文件无从核对。
+ */
 export type RunOutput = {
   cells: { stdout: string; images?: number }[];
+  /** 读得出内容的文本文件 */
   files: Record<string, string>;
+  filesKnown: boolean;
+  /** 工作目录里实际有的文件（含读不出内容的，如模型文件、大数据文件）；不给则认为 files 的键就是全部 */
+  fileNames?: string[];
 };
 
 export type CheckResult = { ok: boolean; found: boolean; actual: (number | null)[] | null };
+/** unknown = 这条核对项依赖的输出 / 文件不在手头，无从判断 */
+export type CheckStatus = "pass" | "fail" | "unknown";
+export type CheckOutcome = { check: Check; status: CheckStatus; result: CheckResult };
 
 const NUM = /-?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
 
@@ -43,6 +62,14 @@ function tolerance(check: Check): number {
 function within(check: Check, actual: number | null, expected: number | null): boolean {
   if (actual === null || expected === null) return actual === expected;
   return Math.abs(actual - expected) <= tolerance(check) + 1e-12;
+}
+
+/** 这条核对项要看的输出来源在不在手头 */
+function sourceMissing(check: Check, run: RunOutput): boolean {
+  if (check.cell !== undefined) return run.cells[check.cell] === undefined;
+  if (check.file! in run.files) return false;
+  // 文件在、只是内容没读出来 → 无从判断；看得到目录 → 没有就是没有；看不到目录 → 不知道
+  return run.fileNames ? run.fileNames.includes(check.file!) : !run.filesKnown;
 }
 
 /** 执行一条核对项。found = 定位文字没找到（或文件不存在）；ok = 找到且数值在容差内 */
@@ -67,7 +94,20 @@ export function evalCheck(check: Check, run: RunOutput): CheckResult {
   return { ok: false, found: true, actual: numbersIn(lines[0]) };
 }
 
-/** 应生成的结果文件是否都在（只是存在性，不看内容） */
-export function missingFiles(expected: readonly string[], produced: readonly string[]): string[] {
-  return expected.filter((f) => !produced.includes(f));
+/** 逐条核对，并汇总成「输出是否与预期一致」：有未通过 → false；全部通过但有无从判断的 → null；全部通过 → true */
+export function evalChecks(checks: readonly Check[], run: RunOutput): { outcomes: CheckOutcome[]; passed: number; failed: number; unknown: number; outputsOk: boolean | null } {
+  const outcomes = checks.map((check): CheckOutcome => {
+    if (sourceMissing(check, run)) return { check, status: "unknown", result: { ok: false, found: false, actual: null } };
+    const result = evalCheck(check, run);
+    return { check, status: result.ok ? "pass" : "fail", result };
+  });
+  const failed = outcomes.filter((o) => o.status === "fail").length;
+  const unknown = outcomes.filter((o) => o.status === "unknown").length;
+  return { outcomes, passed: outcomes.length - failed - unknown, failed, unknown, outputsOk: failed ? false : unknown ? null : true };
+}
+
+/** 应生成的结果文件是否都在（只是存在性，不看内容）；看不到工作目录时返回 null */
+export function missingFiles(expected: readonly string[], run: RunOutput): string[] | null {
+  if (!run.filesKnown && !run.fileNames) return null;
+  return expected.filter((f) => !(f in run.files) && !run.fileNames?.includes(f));
 }

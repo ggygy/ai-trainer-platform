@@ -5,7 +5,16 @@ import { openExternal } from "../lib/api";
 import { useStore } from "../lib/store";
 import type { PageId } from "../components/Sidebar";
 
-export default function Dashboard({ go, env }: { go: (p: PageId) => void; env: { ok: boolean; missing: number } | null }) {
+// web = 网页版：没有本机环境，不显示环境检测、环境助手入口与「运行环境」卡
+export default function Dashboard({
+  go,
+  env,
+  web = false,
+}: {
+  go: (p: PageId) => void;
+  env: { ok: boolean; missing: number } | null;
+  web?: boolean;
+}) {
   const store = useStore();
   const practiceDone = Object.values(store.practice).filter((p) => p.done).length;
   const totalQ = QUESTION_GROUPS.reduce((n, g) => n + g.titles.length, 0);
@@ -56,7 +65,7 @@ export default function Dashboard({ go, env }: { go: (p: PageId) => void; env: {
   }));
 
   return (
-    <div className="flex flex-col gap-5 p-7 h-full overflow-y-auto">
+    <div className="flex flex-col gap-4 lg:gap-5 p-4 lg:p-7 h-full overflow-y-auto">
       <PageHead
         title="备考总览"
         sub={
@@ -69,7 +78,7 @@ export default function Dashboard({ go, env }: { go: (p: PageId) => void; env: {
         right={
           <>
             <Badge tone="muted">{EXAM_INFO.examDate} 考试</Badge>
-            <Btn onClick={() => go("env")}>环境检测</Btn>
+            {!web && <Btn onClick={() => go("env")}>环境检测</Btn>}
             <Btn primary onClick={() => go("exam")}>
               <Timer size={14} /> 开始模拟考试
             </Btn>
@@ -77,7 +86,7 @@ export default function Dashboard({ go, env }: { go: (p: PageId) => void; env: {
         }
       />
 
-      <div className="grid grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-3.5">
         {stats.map((s) => (
           <Card key={s.label} className="!p-[18px]">
             <div className="text-xs text-ink2">{s.label}</div>
@@ -87,7 +96,7 @@ export default function Dashboard({ go, env }: { go: (p: PageId) => void; env: {
         ))}
       </div>
 
-      <div className="flex gap-4 flex-1 min-h-0">
+      <div className="flex flex-col lg:flex-row gap-4 flex-1 min-h-0">
         <div className="flex-1 flex flex-col gap-4 min-w-0">
           <Card>
             <CardHead title="今日任务" right={<Badge tone="muted">{`${tasks.filter((t) => t.done).length}/${tasks.length} 完成`}</Badge>} />
@@ -135,7 +144,7 @@ export default function Dashboard({ go, env }: { go: (p: PageId) => void; env: {
           </Card>
         </div>
 
-        <div className="w-[340px] shrink-0 flex flex-col gap-4">
+        <div className="w-full lg:w-[340px] shrink-0 flex flex-col gap-4">
           <Card className="!bg-accent !border-accent">
             <div className="text-[15px] font-semibold text-white mb-3.5">快速开始</div>
             <div className="flex flex-col gap-2.5">
@@ -151,12 +160,14 @@ export default function Dashboard({ go, env }: { go: (p: PageId) => void; env: {
               >
                 <BookOpen size={14} /> 继续学习 · 数据拆解高阶方法
               </button>
-              <button
-                onClick={() => go("env")}
-                className="w-full flex items-center justify-center gap-1.5 py-1 text-xs text-white/80 hover:text-white"
-              >
-                打开环境助手 <ArrowRight size={13} />
-              </button>
+              {!web && (
+                <button
+                  onClick={() => go("env")}
+                  className="w-full flex items-center justify-center gap-1.5 py-1 text-xs text-white/80 hover:text-white"
+                >
+                  打开环境助手 <ArrowRight size={13} />
+                </button>
+              )}
             </div>
           </Card>
 
@@ -193,6 +204,7 @@ export default function Dashboard({ go, env }: { go: (p: PageId) => void; env: {
             </div>
           </Card>
 
+          {!web && (
           <Card className="flex-1">
             <CardHead
               title="运行环境"
@@ -220,6 +232,7 @@ export default function Dashboard({ go, env }: { go: (p: PageId) => void; env: {
               )}
             </div>
           </Card>
+          )}
         </div>
       </div>
     </div>

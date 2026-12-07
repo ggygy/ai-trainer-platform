@@ -48,7 +48,7 @@ export default function ExamReview({ items, onOpenLesson }: { items: ReviewItem[
     <div ref={rootRef} className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5">
-          <span className="text-[15px] font-semibold text-ink1">答题回顾</span>
+          <span className="text-[15px] font-semibold text-ink1 shrink-0">答题回顾</span>
           <span className="text-xs text-ink3">绿色为正确答案，红色为你的错选；点答题卡可定位到题</span>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">

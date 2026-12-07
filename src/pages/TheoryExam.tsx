@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Timer, Flag, RotateCw, FileSpreadsheet, BadgeCheck, Sparkles } from "lucide-react";
+import { Timer, Flag, RotateCw, FileSpreadsheet, BadgeCheck, Sparkles, X } from "lucide-react";
 import { Badge, Btn, Card, Chip, OptionRow } from "../components/exam-ui";
 import ExamReview, { type ReviewItem } from "../components/ExamReview";
 import theory from "../data/theory.json";
@@ -84,7 +84,16 @@ function buildWrongPaper(): { paper: Q[]; key: Record<string, string> } | null {
 
 type Mode = ExamMode;
 
-export default function TheoryExam({ autoPaper, onOpenLesson }: { autoPaper?: "official" | "wrong" | null; onOpenLesson?: (code: string) => void }) {
+export default function TheoryExam({
+  autoPaper,
+  onOpenLesson,
+  onHome,
+}: {
+  autoPaper?: "official" | "wrong" | null;
+  onOpenLesson?: (code: string) => void;
+  /** 结果页「返回首页」由外壳接管（网页版改地址栏而不整页重载）；不传则回到无参数路径 */
+  onHome?: () => void;
+}) {
   const [config, setConfig] = useState<{ j: number; s: number; m: number; mode: Mode } | null>(null);
   const [officialKey, setOfficialKey] = useState<Record<string, string> | null>(null);
   const [paper, setPaper] = useState<Q[] | null>(null);
@@ -93,6 +102,7 @@ export default function TheoryExam({ autoPaper, onOpenLesson }: { autoPaper?: "o
   const [cur, setCur] = useState(0);
   const [seconds, setSeconds] = useState(90 * 60);
   const [finished, setFinished] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false); // 手机端答题卡抽屉（桌面端答题卡常驻右栏）
 
   const start = (j: number, s: number, m: number) => {
     setConfig({ j, s, m, mode: "normal" });
@@ -150,6 +160,7 @@ export default function TheoryExam({ autoPaper, onOpenLesson }: { autoPaper?: "o
         again={() => setPaper(null)}
         marked={marked}
         onOpenLesson={onOpenLesson}
+        onHome={onHome}
       />
     );
 
@@ -166,16 +177,22 @@ export default function TheoryExam({ autoPaper, onOpenLesson }: { autoPaper?: "o
     }
     setAnswers(next);
   };
+  // 跳题后顺手收起手机端答题卡
+  const jump = (i: number) => {
+    setCur(i);
+    setSheetOpen(false);
+  };
 
   return (
-    <div className="flex flex-col gap-4 p-5 px-7 h-full">
-      <div className="h-14 shrink-0 bg-surface border border-line rounded-xl px-5 flex items-center justify-between">
+    <div className="flex flex-col gap-3 lg:gap-4 p-3 lg:p-5 lg:px-7 h-full">
+      {/* 手机端题量说明与「交卷」收进底部操作栏，头部只留模式、计时和「放弃」 */}
+      <div className="min-h-14 lg:h-14 lg:py-0 shrink-0 py-2 bg-surface border border-line rounded-xl px-3 lg:px-5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-y-2">
         <div className="flex items-center gap-3">
           <span className="text-[15px] font-bold text-ink1">理论模拟考试</span>
             {config.mode === "official" && <Badge tone="ok">官方全真卷</Badge>}
             {config.mode === "wrong" && <Badge tone="warn">错题重练</Badge>}
             {config.mode === "normal" && <Badge tone="accent">模拟模式</Badge>}
-          <span className="text-xs text-ink3">
+          <span className="hidden md:inline text-xs text-ink3">
             判断 {config.j} · 单选 {config.s} · 多选 {config.m}
           </span>
         </div>
@@ -185,14 +202,17 @@ export default function TheoryExam({ autoPaper, onOpenLesson }: { autoPaper?: "o
             <span className="font-mono text-sm font-bold text-bad tracking-wider">{fmt(seconds)}</span>
           </div>
           <Btn onClick={() => setPaper(null)}>放弃</Btn>
-          <Btn primary onClick={() => setFinished(true)}>
-            交卷
-          </Btn>
+          <span className="hidden lg:inline-flex">
+            <Btn primary onClick={() => setFinished(true)}>
+              交卷
+            </Btn>
+          </span>
         </div>
       </div>
 
-      <div className="flex gap-4 flex-1 min-h-0">
-        <Card className="flex-1 min-w-0 flex flex-col !p-6">
+      <div className="flex flex-col lg:flex-row gap-3 lg:gap-4 flex-1 min-h-0">
+        {/* 手机端题目卡片自己滚动，底部操作栏始终可见 */}
+        <Card className="flex-1 min-w-0 flex flex-col !p-4 lg:!p-6 overflow-y-auto lg:overflow-visible">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <Chip active>{q.type === "single" ? "单选" : q.type === "multi" ? "多选" : "判断"}</Chip>
@@ -239,12 +259,12 @@ export default function TheoryExam({ autoPaper, onOpenLesson }: { autoPaper?: "o
           </div>
 
           <div className="flex-1" />
-          <div className="flex items-center justify-between pt-3">
+          <div className="hidden lg:flex items-center justify-between pt-3">
             <div className="flex gap-2.5">
-              <Btn onClick={() => setCur(Math.max(0, cur - 1))} disabled={cur === 0}>
+              <Btn onClick={() => jump(Math.max(0, cur - 1))} disabled={cur === 0}>
                 上一题
               </Btn>
-              <Btn primary onClick={() => setCur(Math.min(paper.length - 1, cur + 1))} disabled={cur === paper.length - 1}>
+              <Btn primary onClick={() => jump(Math.min(paper.length - 1, cur + 1))} disabled={cur === paper.length - 1}>
                 下一题
               </Btn>
             </div>
@@ -252,10 +272,23 @@ export default function TheoryExam({ autoPaper, onOpenLesson }: { autoPaper?: "o
           </div>
         </Card>
 
-        <Card className="w-[300px] shrink-0 flex flex-col">
+        {sheetOpen && <div className="fixed inset-0 z-50 bg-black/45 lg:hidden" onClick={() => setSheetOpen(false)} />}
+        {/* 答题卡：桌面端常驻右栏；手机端由底部操作栏的「答题卡」唤起，盖满整屏 */}
+        <Card
+          className={`flex-col lg:flex w-[300px] shrink-0 ${
+            sheetOpen
+              ? "max-lg:fixed max-lg:inset-x-3 max-lg:top-3 max-lg:bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] max-lg:z-50 max-lg:w-auto max-lg:flex"
+              : "max-lg:hidden"
+          }`}
+        >
           <div className="flex items-center justify-between mb-3">
             <span className="text-[15px] font-semibold text-ink1">答题卡</span>
-            <span className="text-xs text-ink3">已答 {answered}/{paper.length}</span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-ink3">已答 {answered}/{paper.length}</span>
+              <button onClick={() => setSheetOpen(false)} className="lg:hidden p-1 text-ink3 hover:text-ink1" aria-label="关闭答题卡">
+                <X size={16} />
+              </button>
+            </div>
           </div>
           <div className="flex gap-1.5 mb-3">
             <Chip active>判断</Chip>
@@ -263,7 +296,7 @@ export default function TheoryExam({ autoPaper, onOpenLesson }: { autoPaper?: "o
             <Chip>多选</Chip>
           </div>
           <div className="flex-1 overflow-y-auto">
-            <div className="grid grid-cols-7 gap-1.5">
+            <div className="grid grid-cols-8 lg:grid-cols-7 gap-1.5">
               {paper.map((p, i) => {
                 const isCur = i === cur;
                 const done = answers[p.key]?.length > 0;
@@ -271,7 +304,7 @@ export default function TheoryExam({ autoPaper, onOpenLesson }: { autoPaper?: "o
                 return (
                   <button
                     key={p.key}
-                    onClick={() => setCur(i)}
+                    onClick={() => jump(i)}
                     className={`h-6 rounded-md text-[10px] flex items-center justify-center ${
                       isCur
                         ? "bg-accent text-white font-semibold"
@@ -302,6 +335,22 @@ export default function TheoryExam({ autoPaper, onOpenLesson }: { autoPaper?: "o
             ))}
           </div>
         </Card>
+      </div>
+
+      {/* 手机端底部操作栏：翻题、答题卡、交卷不用滚动就能点到 */}
+      <div className="grid grid-cols-4 gap-2 shrink-0 lg:hidden">
+        <Btn className="!px-2 !justify-center" onClick={() => jump(Math.max(0, cur - 1))} disabled={cur === 0}>
+          上一题
+        </Btn>
+        <Btn className="!px-2 !justify-center" onClick={() => setSheetOpen(true)}>
+          答题卡
+        </Btn>
+        <Btn className="!px-2 !justify-center" primary onClick={() => jump(Math.min(paper.length - 1, cur + 1))} disabled={cur === paper.length - 1}>
+          下一题
+        </Btn>
+        <Btn className="!px-2 !justify-center" primary onClick={() => setFinished(true)}>
+          交卷
+        </Btn>
       </div>
     </div>
   );
@@ -361,11 +410,11 @@ function StartScreen({
   };
 
   return (
-    <div className="p-7 h-full overflow-y-auto">
+    <div className="p-4 lg:p-7 h-full overflow-y-auto">
       <div className="text-xl font-bold text-ink1">理论模拟考试</div>
       <div className="text-xs text-ink3 mt-1">官方复习题库已导入：判断 {bank.judge.length} · 单选 {bank.single.length} · 多选 {bank.multi.length}，共 {bank.judge.length + bank.single.length + bank.multi.length} 题；另有第5部分官方模拟卷 190 题（含官方答案）</div>
 
-      <div className="grid grid-cols-4 gap-4 mt-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mt-5 lg:mt-6">
         {(Object.keys(presets) as (keyof typeof presets)[]).map((k) => {
           const p = presets[k];
           return (
@@ -390,7 +439,7 @@ function StartScreen({
       </div>
 
       <Card className="mt-4">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 lg:gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <RotateCw size={15} className="text-warn shrink-0" />
             <div className="min-w-0">
@@ -429,14 +478,14 @@ function StartScreen({
             <div className="text-xs text-ink3 mt-1">如从其他渠道核对出官方答案，按全真卷连续编号粘贴：判断 1-40 填 √/× · 单选 41-180 · 多选 181-190，自动解析分节保存。</div>
           </div>
         </div>
-        <div className="flex gap-2.5 mt-3">
+        <div className="flex flex-col lg:flex-row gap-2.5 mt-3">
           <textarea
             value={answerText}
             onChange={(e) => setAnswerText(e.target.value)}
             placeholder={"示例：\n1. √\n41. A\n181. ABC"}
             className="flex-1 h-24 rounded-[10px] bg-surface2 p-3 text-[13px] font-mono text-ink1 outline-none focus:ring-1 focus:ring-accent resize-none selectable"
           />
-          <div className="flex flex-col gap-2">
+          <div className="flex lg:flex-col gap-2 shrink-0">
             <Btn primary onClick={doImport} disabled={!answerText.trim()}>
               解析导入
             </Btn>
@@ -464,6 +513,7 @@ function ResultScreen({
   again,
   marked,
   onOpenLesson,
+  onHome,
 }: {
   paper: Q[];
   answers: Record<string, string[]>;
@@ -473,6 +523,7 @@ function ResultScreen({
   again: () => void;
   marked: Set<string>;
   onOpenLesson?: (code: string) => void;
+  onHome?: () => void;
 }) {
   const store = useStore();
   const verdict = useMemo(() => {
@@ -546,10 +597,10 @@ function ResultScreen({
   const answered = Object.values(answers).filter((a) => a?.length).length;
 
   return (
-    <div className="p-7 h-full overflow-y-auto">
+    <div className="p-4 lg:p-7 h-full overflow-y-auto">
       <div className="text-xl font-bold text-ink1">考试结束</div>
-      <div className="grid grid-cols-4 gap-4 mt-5">
-        <Card className="flex items-center gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mt-5">
+        <Card className="col-span-2 lg:col-span-1 flex items-center gap-3 lg:gap-4">
           <ScoreDonut value={verdict.score} unscored={false} />
           <div>
             <div className="text-sm font-semibold text-ink1">
@@ -569,13 +620,13 @@ function ResultScreen({
         <Stat label="答题用时" value={`${minutes} 分钟`} />
         <Stat label="标记疑问" value={`${marked.size} 题`} />
       </div>
-      <div className="flex gap-3 mt-5">
+      <div className="flex flex-wrap items-center gap-3 mt-5">
         <Btn primary onClick={again}>
           再来一场
         </Btn>
         {/* 深链接（?page=exam&paper=official）下 reload 会重新进考试，回到无参数路径才是真的“返回首页” */}
-        <Btn onClick={() => location.assign(location.pathname)}>返回首页</Btn>
-        <span className="self-center text-[11px] text-ink3">本场逐题数据已保存，之后可在「成绩错题 → 模拟考记录」随时回看</span>
+        <Btn onClick={() => (onHome ? onHome() : location.assign(location.pathname))}>返回首页</Btn>
+        <span className="max-lg:basis-full text-[11px] text-ink3">本场逐题数据已保存，之后可在「成绩错题 → 模拟考记录」随时回看</span>
       </div>
 
       <Card className="mt-5">

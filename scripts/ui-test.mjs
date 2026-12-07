@@ -60,6 +60,17 @@ async function launchBrowser() {
   const store = () => page.evaluate(() => { const p = JSON.parse(localStorage.getItem("atp.store.v1") ?? "{}"); return p.state ?? p; }); // zustand persist 信封
   const see = (text, timeout = 6000) =>
     page.getByText(text, { exact: false }).first().waitFor({ timeout, state: "visible" });
+  // 每个页面都在自己的区域里滚动，整份文档不该出现滚动条：共享页面加了手机断点后，
+  // 某个包裹层把高度约束弄丢（比如给滚动卡片外面套一层普通 div）就会撑破整页，而功能断言发现不了
+  const noScroll = async (label) => {
+    const m = await page.evaluate(() => ({
+      sw: document.documentElement.scrollWidth,
+      cw: document.documentElement.clientWidth,
+      sh: document.documentElement.scrollHeight,
+      ch: document.documentElement.clientHeight,
+    }));
+    assert.ok(m.sw <= m.cw && m.sh <= m.ch, `${label}：整页不应出现滚动（文档 ${m.sw}×${m.sh}，视口 ${m.cw}×${m.ch}）`);
+  };
   // T5 与 T8 共用的实操夹具内容（T5 里作答，T8 里核对导出）
   const table = readFileSync(join(FIXTURES, "short-2.2.1-table.txt"), "utf8");
   const fills = readFileSync(join(FIXTURES, "fills-4.1.1.txt"), "utf8").trimEnd().split("\n");
@@ -79,6 +90,7 @@ async function launchBrowser() {
     ]) {
       await nav(item).click();
       await see(hint);
+      await noScroll(item);
     }
   });
 
@@ -99,10 +111,12 @@ async function launchBrowser() {
     const cards = page.locator("div.cursor-pointer");
     await cards.nth(3).getByRole("button", { name: "开始考试", exact: true }).click();
     await see("第 1 / 45 题");
+    await noScroll("快速刷题答题页");
     for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "下一题" }).click();
     await page.getByRole("button", { name: "交卷" }).click();
     await see("考试结束");
     await see("综合得分");
+    await noScroll("考试结果页");
     // 答题回顾：45 题全部未作答 → 筛选 chip「未答 45」，逐题块与答题卡都应渲染
     await see("答题回顾");
     await see("未答 45");
@@ -162,6 +176,7 @@ async function launchBrowser() {
     await nav("实操训练").click();
     await page.locator("button", { hasText: "开始练习" }).nth(3).click();
     await see("2.2.1");
+    await noScroll("实操题页");
     await page.getByRole("button", { name: /展开官方参考代码/ }).click();
     await see("2.2.1.ipynb");
     await page.getByRole("button", { name: /收起答案/ }).click();
@@ -246,6 +261,7 @@ async function launchBrowser() {
     await page.getByTestId("dataset").waitFor();
     await see("16800 行 × 3 列");
     await see("07 时");
+    await noScroll("Excel 分析题");
     s = await store();
     assert.equal(s.practicalFills?.["3.1-2"], undefined, "不是填空题的题不应写入 practicalFills");
   });

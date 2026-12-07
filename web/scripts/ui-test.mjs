@@ -1,0 +1,435 @@
+// 网页版（H5 / PC）的自动化 UI 测试：playwright-core + 系统 Edge（无头）
+// 运行：node web/scripts/ui-test.mjs             电脑 1440×900（侧栏）
+//       node web/scripts/ui-test.mjs --mobile    手机 390×844（顶栏 + 底部 tab，触屏）
+// 需先起网页版 dev server：npm run dev:web（端口 5173）
+import { chromium } from "playwright-core";
+import assert from "node:assert";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const lessons = require("../../src/data/lessons.json");
+const practicalAnswers = require("../../src/data/practicalAnswers.json");
+const FIXTURES = fileURLToPath(new URL("../../scripts/fixtures/", import.meta.url)); // 与桌面版 E2E 共用夹具
+
+const EDGE = "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
+const BASE = "http://localhost:5173";
+const MOBILE = process.argv.includes("--mobile");
+const NAV_NAME = MOBILE ? "底部导航" : "主导航";
+const TAB = MOBILE
+  ? { home: "首页", learn: "理论", exam: "模考", practical: "实操", report: "成绩" }
+  : { home: "首页", learn: "理论学习", exam: "模拟考试", practical: "实操训练", report: "成绩错题" };
+const results = [];
+const jsErrors = [];
+
+async function run() {
+// 与桌面版 E2E 同一套启动逻辑：先试系统 Edge，rAF 不触发（Edge 自动更新已知问题）就回落内置 headless shell
+async function launchBrowser() {
+  try {
+    const b = await chromium.launch({ executablePath: EDGE, headless: true });
+    const probe = await (await b.newContext()).newPage();
+    const ok = await probe.evaluate(
+      () =>
+        new Promise((res) => {
+          let n = 0;
+          const f = () => (++n >= 2 ? res(true) : requestAnimationFrame(f));
+          requestAnimationFrame(f);
+          setTimeout(() => res(false), 2500);
+        }),
+    );
+    await probe.close().catch(() => {});
+    if (ok) return b;
+    await b.close().catch(() => {});
+    console.log("⚠ 系统 Edge 无头模式 rAF 不触发（Edge 自动更新已知问题），回退内置 Chromium");
+  } catch {
+    /* 未装 Edge 或启动失败，直接用内置 */
+  }
+  return chromium.launch({ headless: true });
+}
+
+  const browser = await launchBrowser();
+  const context = await browser.newContext(
+    MOBILE
+      ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
+      : { viewport: { width: 1440, height: 900 } },
+  );
+  const page = await context.newPage();
+  page.on("pageerror", (e) => jsErrors.push("pageerror: " + e.message));
+  page.on("console", (m) => m.type() === "error" && jsErrors.push("console: " + m.text().slice(0, 160)));
+
+  mkdirSync("/tmp/atp-web", { recursive: true });
+  const step = async (name, fn) => {
+    try {
+      await fn();
+      results.push(["PASS", name, ""]);
+    } catch (e) {
+      results.push(["FAIL", name, String(e.message ?? e).slice(0, 260)]);
+      await page.screenshot({ path: `/tmp/atp-web/fail-${MOBILE ? "mobile" : "desktop"}-${results.length}.png` }).catch(() => {});
+    }
+  };
+  const tabbar = page.getByRole("navigation", { name: NAV_NAME });
+  const nav = (label) => tabbar.getByRole("button", { name: label }).click();
+  const guideBtn = () => page.getByRole("banner").getByRole("button", { name: "报考指南" });
+  const store = () => page.evaluate(() => { const p = JSON.parse(localStorage.getItem("atp.store.v1") ?? "{}"); return p.state ?? p; }); // zustand persist 信封
+  const see = (text, timeout = 6000) =>
+    page.getByText(text, { exact: false }).first().waitFor({ timeout, state: "visible" });
+  // 每个页面都在自己的区域里滚动，整份文档不该出现滚动条：某个包裹层把高度约束弄丢就会撑破整页
+  const noScroll = async (label) => {
+    const m = await page.evaluate(() => ({
+      sw: document.documentElement.scrollWidth,
+      cw: document.documentElement.clientWidth,
+      sh: document.documentElement.scrollHeight,
+      ch: document.documentElement.clientHeight,
+    }));
+    assert.ok(m.sw <= m.cw && m.sh <= m.ch, `${label}：整页不应出现滚动（文档 ${m.sw}×${m.sh}，视口 ${m.cw}×${m.ch}）`);
+  };
+  const fontSize = (locator) => locator.evaluate((el) => getComputedStyle(el).fontSize);
+  // T5 与 T8 共用的实操夹具内容（作答后核对，再在成绩页核对导出）
+  const table = readFileSync(join(FIXTURES, "short-2.2.1-table.txt"), "utf8");
+  const fills = readFileSync(join(FIXTURES, "fills-4.1.1.txt"), "utf8").trimEnd().split("\n");
+
+  await page.goto(BASE + "/", { waitUntil: "networkidle" });
+
+  if (!MOBILE) {
+    // W1 侧栏导航 + 网页版没有本机环境相关入口
+    await step("W1 侧栏可进入全部 6 个页面，且没有环境助手相关入口", async () => {
+      assert.equal(await tabbar.getByRole("button", { name: "环境助手" }).count(), 0, "网页版不应有环境助手入口");
+      for (const [item, hint] of [
+        ["报考指南", "报名条件"],
+        ["理论学习", "配套例题"],
+        ["模拟考试", "理论模拟考试"],
+        ["实操训练", "官方 40 题"],
+        ["成绩错题", "成绩报告"],
+        ["首页", "备考总览"],
+      ]) {
+        await nav(item);
+        await see(hint);
+        await noScroll(item);
+      }
+      assert.equal(await page.getByText("环境检测", { exact: true }).count(), 0, "网页版首页不应有「环境检测」");
+      assert.equal(await page.getByRole("button", { name: "打开环境助手" }).count(), 0, "网页版首页不应有「打开环境助手」");
+      assert.equal(page.url().includes("page="), false, "首页地址应保持干净");
+    });
+
+    // W2 地址栏路由：导航写地址、返回键还原、刷新停在当前页
+    await step("W2 地址栏路由：导航写入地址 → 返回键还原页面 → 刷新停在当前页", async () => {
+      await nav("理论学习");
+      await see("配套例题");
+      assert.ok(page.url().includes("page=learn"), `地址栏应带 page=learn，实际 ${page.url()}`);
+      await nav("模拟考试");
+      await see("理论模拟考试");
+      await page.goBack();
+      await see("配套例题");
+      assert.ok(page.url().includes("page=learn"), `返回后应回到 page=learn，实际 ${page.url()}`);
+      await page.reload({ waitUntil: "networkidle" });
+      await see("配套例题");
+      assert.equal(await page.title(), "理论学习 · AI Trainer Prep 网页版");
+    });
+
+    // W3 快速刷题：StrictMode 不重复记录；「返回首页」顶掉考试地址
+    await step("W3 快速刷题：开考→交卷→计分→历史恰好 1 条→返回首页顶掉考试地址", async () => {
+      await nav("模拟考试");
+      await page.locator("div.cursor-pointer").nth(3).getByRole("button", { name: "开始考试", exact: true }).click();
+      await see("第 1 / 45 题");
+      await noScroll("答题页");
+      for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "下一题" }).click();
+      const len = await page.evaluate(() => history.length);
+      await page.getByRole("button", { name: "交卷" }).click();
+      await see("考试结束");
+      await see("综合得分");
+      await noScroll("考试结果页");
+      const s = await store();
+      assert.equal(s.history?.length, 1, `history 应为 1 条（StrictMode 重复写入?），实际 ${s.history?.length}`);
+      assert.equal(s.wrongBook?.length, 20, `错题应收录 20 条，实际 ${s.wrongBook?.length}`);
+      await page.getByRole("button", { name: "返回首页" }).click();
+      await see("备考总览");
+      assert.equal(await page.evaluate(() => history.length), len, "返回首页应顶掉当前地址，而不是新增一条历史");
+      assert.equal(page.url().includes("page="), false, "返回首页后地址应干净");
+      // 返回键回到的是进考试前的页面，而不是再次进考试
+      await page.goBack();
+      await see("配套例题");
+    });
+
+    // W4 官方全真卷深链
+    await step("W4 官方全真卷深链：自动开考→作答→官方判分→返回首页后刷新不复发考试", async () => {
+      await page.goto(BASE + "/?page=exam&paper=official", { waitUntil: "networkidle" });
+      await see("第 1 / 190 题");
+      await see("官方全真卷");
+      await page.getByRole("button", { name: "错误 ×" }).click(); // 第 1 判断题官方答案为 √，故意答错以产生一道错题
+      await page.getByRole("button", { name: "41", exact: true }).click(); // 答题卡跳到单选第 1 题
+      await see("在浏览器中，要打开一个新的标签页");
+      await page.getByRole("button", { name: /Ctrl \+ T/ }).click(); // 单选第 1 题官方答案 A = Ctrl + T
+      await page.getByRole("button", { name: "交卷" }).click();
+      await see("考试结束");
+      await see("官方答案判定");
+      assert.equal((await store()).history?.length, 2, `官方卷应记 1 次历史，实际累计 ${(await store()).history?.length}`);
+      await page.getByRole("button", { name: "返回首页" }).click();
+      await see("备考总览");
+      assert.equal(page.url().includes("paper=official"), false, "返回首页应清除深链参数");
+      await page.reload({ waitUntil: "networkidle" });
+      await see("备考总览");
+      assert.equal(await page.getByText("第 1 / 190 题").count(), 0, "刷新后不应重新进入考试");
+    });
+
+    // W5 实操作答全流程
+    await step("W5 实操作答：列表进入→切题改地址→要点核对→导入 notebook→代码模板→填空→数据集→上/下一题", async () => {
+      await nav("实操训练");
+      await page.locator("button", { hasText: "开始练习" }).nth(0).click();
+      await see("1.1.1");
+      assert.ok(/page=practical-exam/.test(page.url()) && /group=1\.1/.test(page.url()) && /idx=0/.test(page.url()), `应进入 1.1.1 并落到地址栏，实际 ${page.url()}`);
+      const sel = page.locator("select").first();
+      const len = await page.evaluate(() => history.length);
+      await sel.selectOption("2.2-0");
+      await see("2.2.1");
+      assert.ok(/group=2\.2/.test(page.url()), "切题应同步到地址栏");
+      assert.equal(await page.evaluate(() => history.length), len, "切题应顶掉当前地址（返回键回到题目列表，而不是上一题）");
+
+      // 要点核对
+      await page.locator("textarea").fill(table);
+      assert.equal(await page.locator("textarea").count(), 1, "作答页应只有简答区这一个 textarea");
+      await page.getByRole("button", { name: "对照要点检查" }).click();
+      await see("已覆盖 14 / 15");
+      let s = await store();
+      assert.equal(s.practice?.["2.2-0"]?.check?.short?.result.sections.length, 3, "要点核对结果应落库 practice[2.2-0].check.short（3 栏）");
+      await noScroll("简答题");
+      await page.getByRole("button", { name: "标记完成", exact: true }).click();
+      await see("已完成");
+      s = await store();
+      assert.ok(s.practice?.["2.2-0"]?.done, "标记完成后 practice[2.2-0].done 应为 true");
+
+      // 导入核对 + 代码模板
+      await sel.selectOption("2.2-1");
+      await page.setInputFiles('[data-testid="notebook-file"]', join(FIXTURES, "2.2.2-ran-lab.html"));
+      await see("与参考一致 21");
+      await sel.selectOption("1.1-0");
+      await page.setInputFiles('[data-testid="notebook-file"]', join(FIXTURES, "1.1.1-sample-wrong.ipynb"));
+      await see("17 / 22 分");
+      await page.getByRole("button", { name: /展开模板/ }).click();
+      await see("第 1 格");
+      await noScroll("代码题");
+
+      // 填空
+      await sel.selectOption("4.1-0");
+      await see("4.1.1");
+      assert.equal(await page.locator('[data-testid^="fill-"]').count(), 5, "4.x 应有 5 个空位输入框");
+      for (let i = 0; i < fills.length; i++) await page.getByTestId(`fill-${i + 1}`).fill(fills[i]);
+      await page.getByRole("button", { name: "对照检查" }).click();
+      await see("约 4.5 / 5 分");
+
+      // 数据集 + 上/下一题
+      await sel.selectOption("3.1-2");
+      await page.getByTestId("dataset").waitFor();
+      await see("16800 行 × 3 列");
+      await noScroll("Excel 分析题");
+      await page.getByRole("button", { name: "下一题" }).click();
+      await see("3.1.4");
+      assert.ok(/idx=3/.test(page.url()), `下一题应落到地址栏 idx=3，实际 ${page.url()}`);
+      await page.getByRole("button", { name: "上一题" }).click();
+      await see("3.1.3");
+    });
+
+    // W6 ?ref=1 深链
+    await step("W6 ?ref=1 深链：进入实操题即展开参考答案", async () => {
+      const ref = practicalAnswers.answers["2.2.1"];
+      await page.goto(BASE + "/?page=practical-exam&group=2.2&idx=0&ref=1", { waitUntil: "networkidle" });
+      await see("收起答案");
+      const body = page.locator("pre", { hasText: ref.slice(0, 24) });
+      assert.equal(await body.count(), 1, "参考答案原文应已展开");
+      await noScroll("展开参考答案");
+      await page.getByRole("button", { name: "收起答案" }).click();
+      await see("完成后展开官方参考代码与预期输出");
+      assert.equal(await body.count(), 0, "收起后不应保留参考答案原文");
+    });
+
+    // W7 看讲义深链
+    await step("W7 「去看讲义」深链：错题→理论学习落到对应章节，返回键回到成绩页", async () => {
+      await page.goto(BASE + "/?page=report", { waitUntil: "networkidle" });
+      await see("错题本");
+      // 错题展开是手风琴式（一次只开一条）；题库里约 15% 的题没有章节标签、不显示「去看讲义」，所以逐条展开直到找到带考点的
+      const rows = page.getByRole("button", { name: /错 \d+ 次/ });
+      const n = await rows.count();
+      let found = false;
+      for (let i = 0; i < n && !found; i++) {
+        await rows.nth(i).click();
+        found = await page
+          .getByRole("button", { name: "去看讲义" })
+          .first()
+          .waitFor({ state: "visible", timeout: 1500 })
+          .then(() => true, () => false);
+      }
+      assert.ok(found, `展开 ${n} 条错题都没找到「去看讲义」（题库 900 题里不应有这么多无章节标签的题）`);
+      await page.getByRole("button", { name: "去看讲义" }).first().click();
+      const code = new URL(page.url()).searchParams.get("chapter");
+      assert.ok(code && lessons.lessons[code], `地址栏应带 chapter=章节代码，实际 ${page.url()}`);
+      await see(lessons.lessons[code].title);
+      await page.goBack();
+      await see("成绩报告");
+      assert.ok(page.url().includes("page=report"), `返回应回到成绩页，实际 ${page.url()}`);
+    });
+
+    // W8 成绩页导出 / 导入
+    await step("W8 成绩页：导出含实操数据 → 导入合并 → 坏文件提示", async () => {
+      await nav("成绩错题");
+      await see("错题本");
+      const dlP = page.waitForEvent("download", { timeout: 8000 });
+      await page.getByRole("button", { name: /导出报告/ }).click();
+      const dl = await dlP;
+      const exported = JSON.parse(readFileSync(await dl.path(), "utf8"));
+      assert.equal(exported.practicalAnswers?.["2.2-0"]?.slice(0, 20), table.slice(0, 20), "导出应包含实操简答草稿 practicalAnswers");
+      assert.deepEqual(exported.practicalFills?.["4.1-0"], fills, "导出应包含填空内容 practicalFills");
+      assert.equal(exported.practice?.["2.2-1"]?.check?.code?.file, "2.2.2-ran-lab.html", "导出应包含核对结果 practice[*].check");
+      const imported = JSON.stringify({
+        practice: { "3.2-3": { done: true, lastAt: "2026-12-01" } },
+        practicalAnswers: { "2.2-3": "从别处导进来的一份草稿" },
+      });
+      const wrongBefore = (await store()).wrongBook?.length ?? 0;
+      await page.getByTestId("import-file").setInputFiles({ name: "备考报告-2026-12-01.json", mimeType: "application/json", buffer: Buffer.from(imported) });
+      await see("即将合并进本机数据");
+      await page.getByRole("button", { name: "确认导入" }).click();
+      await see("导入完成");
+      const si = await store();
+      assert.ok(si.practice?.["3.2-3"]?.done && si.practicalAnswers?.["2.2-3"] === "从别处导进来的一份草稿", "导入的实操进度与简答草稿应合并进 store");
+      assert.equal(si.wrongBook?.length, wrongBefore, "导入不应清空现有数据");
+      await page.getByTestId("import-file").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from("{oops") });
+      await see("不是有效的 JSON 文件");
+      await noScroll("成绩页");
+    });
+  } else {
+    // M1 手机外壳：底部 tab + 顶栏
+    await step("M1 手机外壳：底部 5 个 tab 与顶栏「报考指南」都能进入，页面不出现整页滚动", async () => {
+      assert.equal(await page.getByRole("navigation", { name: "主导航" }).isVisible(), false, "手机上不显示侧栏");
+      for (const [tab, hint] of [
+        ["home", "备考总览"],
+        ["learn", "配套例题"],
+        ["exam", "理论模拟考试"],
+        ["practical", "官方 40 题"],
+        ["report", "成绩报告"],
+      ]) {
+        await nav(TAB[tab]);
+        await see(hint);
+        await noScroll(TAB[tab]);
+        assert.equal(await tabbar.getByRole("button", { name: TAB[tab] }).getAttribute("aria-current"), "page", `「${TAB[tab]}」应高亮`);
+      }
+      assert.equal(await page.getByRole("button", { name: "打开环境助手" }).count(), 0, "网页版不应有「打开环境助手」");
+      await guideBtn().click();
+      await see("报名条件");
+      await see("网页版说明");
+      assert.equal(await page.getByRole("button", { name: "去导入素材" }).count(), 0, "网页版报考指南不应有「去导入素材」");
+      await noScroll("报考指南");
+      await page.getByRole("button", { name: "去实操核对" }).click();
+      await see("官方 40 题");
+      assert.ok(page.url().includes("page=practical"), `应进入实操训练，实际 ${page.url()}`);
+    });
+
+    // M2 理论学习目录抽屉
+    await step("M2 理论学习：目录抽屉选章 → 页头跟随 → 作答例题", async () => {
+      await nav(TAB.learn);
+      await see("配套例题");
+      await page.getByRole("button", { name: "目录" }).click();
+      await see("选择章节");
+      await page.getByRole("button", { name: /数据分析高阶方法/ }).click();
+      await page.getByText("选择章节", { exact: true }).waitFor({ state: "hidden", timeout: 4000 });
+      await see("数据分析高阶方法");
+      const card = page.locator("div.bg-surface.border", { hasText: "配套例题" });
+      await card.locator("button").last().click();
+      await see("正确答案");
+      await noScroll("理论学习");
+    });
+
+    // M3 模考底部操作栏
+    await step("M3 模考：底部操作栏翻题 → 答题卡抽屉 → 交卷 → 返回首页", async () => {
+      await nav(TAB.exam);
+      await page.locator("div.cursor-pointer").nth(3).getByRole("button", { name: "开始考试", exact: true }).click();
+      await see("第 1 / 45 题");
+      await noScroll("答题页");
+      assert.equal(await page.getByRole("button", { name: "交卷" }).count(), 1, "手机上「交卷」只在底部操作栏出现一次");
+      await page.getByRole("button", { name: "答题卡", exact: true }).click();
+      await see("已答 0/45");
+      await page.getByRole("button", { name: "5", exact: true }).click();
+      await see("第 5 / 45 题");
+      await page.getByText("已答 0/45").waitFor({ state: "hidden", timeout: 4000 }); // 跳题后抽屉收起
+      await page.getByRole("button", { name: "正确 √" }).click();
+      await page.getByRole("button", { name: "答题卡", exact: true }).click();
+      await see("已答 1/45");
+      await page.getByRole("button", { name: "关闭答题卡" }).click();
+      await page.getByText("已答 1/45").waitFor({ state: "hidden", timeout: 4000 });
+      await page.getByRole("button", { name: "下一题" }).click();
+      await see("第 6 / 45 题");
+      await page.getByRole("button", { name: "上一题" }).click();
+      await see("第 5 / 45 题");
+      await page.getByRole("button", { name: "交卷" }).click();
+      await see("考试结束");
+      await see("综合得分");
+      await noScroll("考试结果页");
+      const s = await store();
+      assert.equal(s.history?.length, 1, `history 应为 1 条，实际 ${s.history?.length}`);
+      await page.getByRole("button", { name: "返回首页" }).click();
+      await see("备考总览");
+      assert.equal(page.url().includes("page="), false, "返回首页后地址应干净");
+    });
+
+    // M4 实操作答（手机）
+    await step("M4 实操作答（手机）：输入框 16px → 填空核对 → 要点核对 → 代码模板 → 标记完成", async () => {
+      await nav(TAB.practical);
+      await page.locator("button", { hasText: "开始练习" }).nth(0).click();
+      await see("1.1.1");
+      const sel = page.locator("select").first();
+      await sel.selectOption("4.1-0");
+      await see("4.1.1");
+      // iOS Safari / 微信内核聚焦字号小于 16px 的输入框会放大整个页面
+      assert.equal(await fontSize(page.getByTestId("fill-1")), "16px", "手机上输入框字号应为 16px");
+      for (let i = 0; i < fills.length; i++) await page.getByTestId(`fill-${i + 1}`).fill(fills[i]);
+      await page.getByRole("button", { name: "对照检查" }).click();
+      await see("约 4.5 / 5 分");
+      await noScroll("填空题");
+      await sel.selectOption("2.2-0");
+      await see("2.2.1");
+      assert.equal(await fontSize(page.locator("textarea")), "16px", "手机上简答区字号应为 16px");
+      await page.locator("textarea").fill(table);
+      await page.getByRole("button", { name: "对照要点检查" }).click();
+      await see("已覆盖 14 / 15");
+      await noScroll("要点核对");
+      await page.getByRole("button", { name: "标记完成", exact: true }).click();
+      await see("已完成");
+      await sel.selectOption("1.1-0");
+      await page.getByRole("button", { name: /展开模板/ }).click();
+      await see("第 1 格");
+      await noScroll("代码模板");
+      await nav(TAB.practical);
+      await see("总进度 1/40 题");
+      await noScroll("实操训练");
+    });
+
+    // M5 手机返回键
+    await step("M5 手机返回键：题目页 → 题目列表（切题不产生历史）", async () => {
+      await page.locator("button", { hasText: "开始练习" }).nth(0).click();
+      await see("1.1.1");
+      const len = await page.evaluate(() => history.length);
+      await page.locator("select").first().selectOption("3.2-4");
+      await see("3.2.5");
+      assert.ok(/group=3\.2/.test(page.url()) && /idx=4/.test(page.url()), `切题应同步到地址栏，实际 ${page.url()}`);
+      assert.equal(await page.evaluate(() => history.length), len, "切题应顶掉当前地址，不新增历史");
+      await page.goBack();
+      await see("官方 40 题");
+      assert.ok(page.url().includes("page=practical") && !page.url().includes("practical-exam"), `返回应回到题目列表，实际 ${page.url()}`);
+    });
+  }
+
+  await browser.close();
+}
+
+run()
+  .catch((e) => results.push(["FAIL", "测试执行中断", String(e).slice(0, 200)]))
+  .finally(() => {
+    console.log(`\n===== 网页版自动化 UI 测试结果（${MOBILE ? "手机 390×844" : "电脑 1440×900"}）=====`);
+    for (const [st, name, msg] of results)
+      console.log(`${st === "PASS" ? "✅" : "❌"} ${name}${msg ? `\n   └ ${msg}` : ""}`);
+    const fails = results.filter((r) => r[0] === "FAIL").length;
+    if (jsErrors.length) {
+      console.log(`\n⚠️ 页面 JS 报错 ${jsErrors.length} 条：`);
+      for (const e of [...new Set(jsErrors)].slice(0, 8)) console.log("   · " + e);
+    } else console.log("\n页面无 JS 报错");
+    console.log(`\n${results.length - fails}/${results.length} 通过`);
+    process.exit(fails ? 1 : 0);
+  });

@@ -3,7 +3,8 @@ import { Card, Badge, Btn, Ghost, PageHead, Progress } from "../components/ui";
 import { QUESTION_GROUPS, type QuestionGroup } from "../data/content";
 import { useStore } from "../lib/store";
 
-export default function PracticalTrain({ openQ }: { openQ: (groupId: string, idx: number) => void }) {
+// web = 网页版：点击题目进入作答与核对（桌面版是在素材目录启动 Jupyter）
+export default function PracticalTrain({ openQ, web = false }: { openQ: (groupId: string, idx: number) => void; web?: boolean }) {
   const store = useStore();
   const done = Object.values(store.practice).filter((p) => p.done).length;
   const total = QUESTION_GROUPS.reduce((n, g) => n + g.titles.length, 0);
@@ -13,7 +14,7 @@ export default function PracticalTrain({ openQ }: { openQ: (groupId: string, idx
   };
 
   return (
-    <div className="flex flex-col gap-4.5 p-7 h-full overflow-y-auto">
+    <div className="flex flex-col gap-4 lg:gap-4.5 p-4 lg:p-7 h-full overflow-y-auto">
       <PageHead
         title="实操训练"
         sub="官方 40 题原题库 · 按题组抽题练习 · 完全对齐真实考试规则"
@@ -30,11 +31,12 @@ export default function PracticalTrain({ openQ }: { openQ: (groupId: string, idx
       <div className="flex items-center gap-3 px-4 py-3 rounded-[10px] bg-accent-soft">
         <Info size={16} className="text-accent shrink-0" />
         <div className="text-xs leading-relaxed text-accent-deep">
-          实操考核 120 分钟，从 8 个题组共 40 题中抽取作答（最多 4 个代码题 + Excel 操作），与理论机考双科均达 60 分即可拿证。练习时点击题目会自动在素材目录启动 Jupyter。
+          实操考核 120 分钟，从 8 个题组共 40 题中抽取作答（最多 4 个代码题 + Excel 操作），与理论机考双科均达 60 分即可拿证。
+          {web ? "练习时点击题目进入作答与答案核对。" : "练习时点击题目会自动在素材目录启动 Jupyter。"}
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-3.5 flex-1">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-3.5 flex-1">
         {QUESTION_GROUPS.map((g) => {
           const gDone = g.titles.filter((_, i) => store.practice[`${g.id}-${i}`]?.done).length;
           const pct = (gDone / g.titles.length) * 100;

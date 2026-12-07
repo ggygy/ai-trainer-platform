@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 export function Card({ children, className = "", pad = true }: { children: ReactNode; className?: string; pad?: boolean }) {
   return (
     <div
-      className={`bg-surface border border-line rounded-[14px] ${pad ? "p-5" : ""} ${className}`}
+      className={`bg-surface border border-line rounded-[14px] ${pad ? "p-4 lg:p-5" : ""} ${className}`}
     >
       {children}
     </div>
@@ -105,12 +105,12 @@ export function Progress({ value, tone = "accent", className = "" }: { value: nu
 
 export function PageHead({ title, sub, right }: { title: string; sub?: string; right?: ReactNode }) {
   return (
-    <div className="flex items-center justify-between">
+    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       <div>
         <div className="text-xl font-bold text-ink1">{title}</div>
         {sub && <div className="text-xs text-ink3 mt-1">{sub}</div>}
       </div>
-      {right && <div className="flex items-center gap-2.5">{right}</div>}
+      {right && <div className="flex flex-wrap items-center gap-2.5">{right}</div>}
     </div>
   );
 }

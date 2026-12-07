@@ -9,8 +9,12 @@ import { gradeShortAnswer, type PointResult, type Section } from "../../lib/shor
 import { estimate } from "../../lib/shortanswer/score";
 import { useStore } from "../../lib/store";
 
-/** 栏目标题去掉结尾的评分口径括注（口径另行展示） */
-const shortTitle = (t: string) => t.replace(/[（(][^（）()]*[）)]\s*$/, "").trim();
+/** 栏目标题去掉开头的序号（界面另行编号）和结尾的评分口径括注（口径另行展示） */
+const shortTitle = (t: string) =>
+  t
+    .replace(/^[\d一二三四五六七八九十]+\s*[、.．)）]\s*/, "")
+    .replace(/[（(][^（）()]*[）)]\s*$/, "")
+    .trim();
 const countOf = (s: Section) => s.groups.reduce((n, g) => n + g.points.length, 0);
 
 /** 简答区上方：答题卷要写哪几栏、各有什么要求（不透露要点内容） */
@@ -23,8 +27,10 @@ export function AnswerPrompt({ qid }: { qid: string }) {
       <div className="text-ink3 mb-0.5">答题卷要求</div>
       {spec.sections.map((s, i) => {
         const title = shortTitle(s.title);
-        // 好几栏共用一句要求（2.1.x 的「数据清洗和标注规范」）时只写栏目标题，不重复
-        const prompt = s.intro && s.intro !== title && intros.filter((x) => x === s.intro).length === 1 ? `：${s.intro}` : "";
+        // 好几栏共用一句要求（2.1.x 的「数据清洗和标注规范」）时只写栏目标题，不重复；
+        // 要求只是栏目标题去掉序号后的原文（2.2.x 的「1、模型性能」）时也不重复
+        const prompt =
+          s.intro && s.intro !== title && !title.includes(s.intro) && intros.filter((x) => x === s.intro).length === 1 ? `：${s.intro}` : "";
         const basis = estimate(s.rule, 0).basis;
         return (
           <div key={s.id} className="text-ink2">

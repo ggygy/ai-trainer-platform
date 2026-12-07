@@ -7,6 +7,8 @@
 人工智能训练师（三级）职业技能考试的学习 + 模拟考试桌面应用，Tauri 2 形态。
 核心特色：官方真实题库（理论 900 题 + 官方模拟卷 190 题含官方答案 + 实操 40 题）、
 实操参考答案对照、Python 依赖环境检测/安装辅助、应用内 Jupyter Notebook 运行实操题。
+另有纯网页版（`web/`，手机 H5 与电脑浏览器都能用）：不带任何本地依赖，复用同一套页面、数据与 store；
+桌面应用原样保留，两者是同一个 npm 包的两个构建目标。
 
 ## 常用命令
 
@@ -19,6 +21,10 @@ npm run test:ui        # playwright-core + 系统 Edge 无头 E2E（10 场景，
 npm run test:full      # 全真模考完整回归：导入答案→官方卷 190 题全答→判分 100→落库（同样需 vite dev）
 npm run grade -- <文件>  # 实操答案离线核对：.ipynb / Jupyter 导出的 HTML / 简答 .txt / 桌面版导出的 JSON（--help 看全部选项）
 npm run test:grade     # 实操核对逻辑的自动检查（84 项，含学习数据导入导出；纯静态，-- --run 另在本机环境实跑 1.1.1 的两个样例）
+npm run dev:web        # 纯网页版 dev（vite，端口 5173；手机在同一局域网访问加 -- --host）
+npm run build:web      # 网页版类型检查 + 生产构建 → dist-web/（部署在子路径时 BASE_PATH=/repo/ npm run build:web）
+npm run preview:web    # 预览 dist-web（端口 4173）
+npm run test:web       # 网页版 E2E（电脑 1440×900，8 场景，需 dev:web 已在 5173 运行）；npm run test:web -- --mobile 跑手机 390×844 的 5 个场景
 cd src-tauri && cargo check   # Rust 侧类型检查
 ```
 
@@ -56,6 +62,7 @@ src/
     practical/specs.ts   # 实操核对规格数据的唯一入口（判分逻辑是纯函数，不 import JSON，规格由调用方传入）
     practical/records.ts # 核对结果在 store 里的类型（practice[qKey].check：short / fills / code 三种，可并存）
   pages/                 # 8 个页面组件；深链接 ?page=<id>&paper=official&group=2.2&idx=0&ref=1
+                         # 共享页面是手机优先 + lg:（≥1024px）电脑布局；Dashboard / Guide / PracticalTrain 带 web 可选属性，网页版里隐藏本机环境相关入口
   components/            # ui.tsx 基础件、exam-ui.tsx 考试件、ExamReview 答题回顾（考后逐题对照/错题展开/场次回看共用）、Sidebar（底部含检查更新入口）、UpdateModal 更新弹窗
     practical/           # 实操页的核对卡片：ShortAnswerCheck 要点核对（含 AnswerPrompt 答题卷要求）、OutlineFill 填空、NotebookImportCheck 导入 .ipynb / HTML、DatasetTable 数据集（按需加载）、check-ui 共用小件
 src-tauri/src/commands/  # mod.rs 平台原语（shell_command：mac=zsh 登录壳 / win=cmd /C + CREATE_NO_WINDOW）
@@ -67,6 +74,15 @@ scripts/grade-practical.ts      # 实操答案离线核对 CLI（--run 用应用
 scripts/practical/              # 规格生成脚本（build-*.ts/py）、人工维护的覆盖项（*-overrides.json、expected-checks.json）、run-notebook.py、grade-fixtures.ts
 scripts/fixtures/               # 核对逻辑的夹具（来源与预期见其中 README.md）
 scripts/tsconfig.json   # scripts/ 下 TS 的类型检查配置（npm run test:grade 会跑 tsc -p scripts）
+web/                     # 纯网页版（第二个构建目标，不带 Tauri 运行时）；对桌面应用只增不改
+  vite.config.ts         # root=web/；别名 @app/* → src/*、@tauri-apps/* → web/src/lib/tauri/*（空实现）；产物在 dist-web/
+  tsconfig.json          # 继承根配置，paths 只多 @app/*
+  src/App.tsx            # 外壳与路由：地址栏参数 = 页面状态（pushState / popstate），页面组件原样复用 src/pages
+  src/lib/route.ts       # Route 与 parseRoute / toSearch（参数含义同桌面深链，网页版另加 ?chapter=）
+  src/components/WebNav.tsx # 电脑端侧栏（没有环境助手与更新入口）+ 手机顶栏与底部 tab
+  src/pages/PracticalWeb.tsx # 实操作答页：题目要求 + 简答 + 核对卡片 + 代码模板（只读）+ 上/下一题
+  src/lib/tauri/         # Tauri 各模块在网页里的空实现（isTauri() 恒为 false，正常走不到）
+  scripts/ui-test.mjs    # 网页版 E2E（电脑 / --mobile），夹具与桌面版共用 scripts/fixtures/
 ```
 
 ## 架构决策记录（ADR）
@@ -103,6 +119,16 @@ scripts/tsconfig.json   # scripts/ 下 TS 的类型检查配置（npm run test:g
   `page.locator("textarea")` / `page.locator("select").first()` 定位简答区和切题下拉，实操页上不要再加 `<textarea>`；
   新加的 `<select>` 只能出现在特定题型里（数据集卡片只在 3.1.x）。
 - 考试交卷写历史的 effect 有 savedRef 守卫，重构时不要丢。
+- **整页不滚动**：`html/body/#root` 都是 100% 高，每个页面在自己的区域里滚动（`h-full overflow-y-auto`）。
+  给会滚动的卡片再包一层容器时，容器必须是 flex（`lg:flex`）—— 普通块级 div 不会把行高传给卡片，
+  卡片会撑破整页，而功能断言发现不了（两套 E2E 的 `noScroll` 就是防这个）。
+- **响应式断点**：共享页面写手机优先的默认样式，电脑布局一律用 `lg:`（≥1024px）。桌面应用窗口下限是 1180px，
+  所以 `lg:` 以下的样式只影响网页版；桌面版表现不变靠 `npm run test:ui` 回归。手机端只在特定尺寸出现的元素
+  用 `lg:hidden` / `hidden lg:flex`，Playwright 的 getByRole 会忽略隐藏元素，桌面版选择器不受影响。
+- **网页版不新增对 Tauri 的依赖**：共享代码里新引用一个 `@tauri-apps/*` 模块，要在 `web/vite.config.ts` 里补别名
+  指向 `web/src/lib/tauri/` 下的空实现；`isTauri()` 为 false 的分支就是网页版的分支。网页版自己的文件用 `@app/` 引用 `src/`。
+- **手机端文本输入字号 ≥16px**：iOS Safari / 微信内核聚焦小字号输入框会放大整个页面。`web/src/index.css` 里有一条
+  小屏下的媒体查询统一兜底，不要再给输入框写 `!text-xs` 之类去覆盖它。
 - **应用内更新（ADR-0016）**：端点 `releases/latest/download/latest.json` 只命中非预发布 Release，
   快照上的清单不会推给用户；latest.json 由 build.yml 的 publish job 生成（版本号取 package.json）。
   Windows 上 `downloadAndInstall` 拉起安装器后进程退出、Promise 不 resolve，别在其后写关键逻辑。
@@ -124,3 +150,5 @@ scripts/tsconfig.json   # scripts/ 下 TS 的类型检查配置（npm run test:g
 4. 数据文件（src/data/*.json）改动时，抽查界面渲染 + 相关测试场景。
 5. 改了实操核对（`src/lib/notebook/`、`src/lib/shortanswer/`、`src/lib/practical/`、`scripts/practical/`）后 `npm run test:grade` 全过；
    核对项或实跑基线改了要重跑 `build-expected.ts`（它自带「每条核对项在基线上通过」的自检）。
+6. 动了共享页面（`src/pages/`、`src/components/`）或网页版（`web/`）：`npm run build:web` 通过；`npm run dev:web` 起服务后
+   `npm run test:web` 与 `npm run test:web -- --mobile` 全过、无页面 JS 报错；同时第 1、3 项照常（桌面版不能被带坏）。

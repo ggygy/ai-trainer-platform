@@ -29,6 +29,7 @@ export default function TheoryLearn({ go, initial }: { go: (p: PageId) => void; 
   const [answersMap, setAnswersMap] = useState<Record<string, QuizState>>({}); // qKey → 作答快照
   const [filter, setFilter] = useState<"all" | "undo" | "wrong">("all");
   const [showPoint, setShowPoint] = useState(false); // 「本题考点」弹层
+  const [treeOpen, setTreeOpen] = useState(false); // 手机端目录抽屉（桌面端目录常驻左栏）
   const quizRef = useRef<HTMLDivElement>(null);
   const quizPool = lessonQuiz(sel); // 仅本章打标真题，单选/判断/多选交错
   const q: QuizQuestion = quizPool[quizIdx % quizPool.length];
@@ -49,6 +50,7 @@ export default function TheoryLearn({ go, initial }: { go: (p: PageId) => void; 
         : quizPool;
 
   const select = (id: string) => {
+    setTreeOpen(false);
     if (id === sel) return;
     setSel(id);
     setQuizIdx(0);
@@ -57,6 +59,15 @@ export default function TheoryLearn({ go, initial }: { go: (p: PageId) => void; 
   };
 
   const toggleMastered = () => useStore.getState().toggleMastered(sel);
+
+  useEffect(() => {
+    if (!treeOpen) return;
+    const h = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setTreeOpen(false);
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [treeOpen]);
 
   // 作答即计入刷题统计；答错写入错题本（与文案承诺一致）
   const reveal = (isWrong: boolean) => {
@@ -94,13 +105,16 @@ export default function TheoryLearn({ go, initial }: { go: (p: PageId) => void; 
   const jumpTo = (x: QuizQuestion) => setQuizIdx(quizPool.findIndex((y) => keyOf(y) === keyOf(x)));
 
   return (
-    <div className="flex flex-col gap-4.5 p-7 h-full min-h-0">
+    <div className="flex flex-col gap-4 lg:gap-4.5 p-4 lg:p-7 h-full min-h-0 overflow-y-auto lg:overflow-visible">
       <PageHead
         title={lesson.title}
         sub={`理论学习 / ${lesson.unit.replace(/^(\d+\.\d+)\s/, "$1 · ")}`}
         right={
           <>
             {mastered && <Badge>已掌握 ✓</Badge>}
+            <Btn className="lg:hidden" onClick={() => setTreeOpen(true)}>
+              <ListTree size={14} /> 目录
+            </Btn>
             <Btn onClick={toggleMastered}>{mastered ? "取消掌握标记" : "标记已掌握"}</Btn>
             <Btn primary onClick={() => quizRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}>
               做配套例题
@@ -108,9 +122,29 @@ export default function TheoryLearn({ go, initial }: { go: (p: PageId) => void; 
           </>
         }
       />
-      <div className="flex gap-4 flex-1 min-h-0">
-        <KnowledgeTree sel={sel} onSelect={select} />
-        <div className="flex-1 flex flex-col gap-4 min-w-0 overflow-y-auto pb-2">
+      <div className="flex flex-col lg:flex-row gap-4 lg:flex-1 lg:min-h-0">
+        {/* 外面这层也得是 flex：目录卡片靠拉伸拿到行高才会自己滚动，普通块级包裹会让它溢出整页 */}
+        <div className="hidden lg:flex shrink-0 min-h-0">
+          <KnowledgeTree sel={sel} onSelect={select} />
+        </div>
+        {treeOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden" onClick={() => setTreeOpen(false)}>
+            <div className="absolute inset-0 bg-black/45" />
+            <div
+              className="absolute inset-x-0 bottom-0 flex flex-col rounded-t-[16px] bg-surface border-t border-line shadow-xl overflow-hidden pb-[env(safe-area-inset-bottom)]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pl-4 pr-2 pt-2 shrink-0">
+                <span className="text-xs text-ink2">选择章节</span>
+                <button onClick={() => setTreeOpen(false)} className="p-2 text-ink3 hover:text-ink1" aria-label="关闭目录">
+                  <X size={16} />
+                </button>
+              </div>
+              <KnowledgeTree sel={sel} onSelect={select} className="w-full max-h-[72dvh]" />
+            </div>
+          </div>
+        )}
+        <div className="flex-1 flex flex-col gap-4 min-w-0 lg:overflow-y-auto pb-2">
           <LessonCard lesson={lesson} />
           <SyllabusPoints code={sel} />
           {chapterFinished && (
@@ -160,10 +194,18 @@ export default function TheoryLearn({ go, initial }: { go: (p: PageId) => void; 
   );
 }
 
-function KnowledgeTree({ sel, onSelect }: { sel: string; onSelect: (id: string) => void }) {
+function KnowledgeTree({
+  sel,
+  onSelect,
+  className = "w-[290px]",
+}: {
+  sel: string;
+  onSelect: (id: string) => void;
+  className?: string;
+}) {
   const masteredMap = useStore((s) => s.mastered);
   return (
-    <Card className="w-[290px] shrink-0 overflow-y-auto !p-3">
+    <Card className={`${className} shrink-0 overflow-y-auto !p-3`}>
       <div className="text-[11px] font-medium text-ink3 px-2 py-2">官方知识体系 · 共 100 分 / 21 章</div>
       <div className="flex flex-col gap-0.5">
         {KNOWLEDGE_TREE.map((n) => {
@@ -324,7 +366,7 @@ function QuizCard({
   const keyOf = (x: QuizQuestion) => `${x.type[0]}${x.id}`;
   return (
     <Card>
-      <div ref={quizRef} className="flex items-center justify-between mb-3 scroll-mt-3">
+      <div ref={quizRef} className="flex flex-wrap items-center justify-between gap-y-2 mb-3 scroll-mt-3">
         <div className="flex items-center gap-2.5">
           <span className="text-[15px] font-semibold text-ink1">配套例题</span>
           <span className="px-2.5 py-1 rounded-full text-xs bg-surface2 text-ink2">{TYPE_LABEL[type]}</span>
@@ -489,7 +531,7 @@ function PointModal({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-8" onClick={onClose}>
+    <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-3 sm:p-8" onClick={onClose}>
       <div
         className="w-[760px] max-w-full max-h-full rounded-[14px] bg-surface border border-line shadow-xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}

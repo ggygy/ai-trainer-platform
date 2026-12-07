@@ -81,7 +81,7 @@ export default function Report({
   };
 
   return (
-    <div className="flex flex-col gap-4.5 p-7 h-full overflow-y-auto">
+    <div className="flex flex-col gap-4 lg:gap-4.5 p-4 lg:p-7 h-full overflow-y-auto">
       <PageHead
         title="成绩报告"
         sub="基于本地练习与模拟考记录生成 · 数据保存在本机"
@@ -110,7 +110,7 @@ export default function Report({
         }}
       />
       {(pendingImport || importNotice) && (
-        <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-surface border border-line" data-testid="import-panel">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 lg:gap-4 px-4 py-3 rounded-xl bg-surface border border-line" data-testid="import-panel">
           <span className="text-xs text-ink2 leading-relaxed">
             {pendingImport ? (
               <>
@@ -121,7 +121,7 @@ export default function Report({
             )}
           </span>
           {pendingImport ? (
-            <div className="flex gap-2.5 shrink-0">
+            <div className="flex gap-2.5 shrink-0 lg:justify-end">
               <Btn primary onClick={confirmImport}>
                 确认导入
               </Btn>
@@ -133,8 +133,8 @@ export default function Report({
         </div>
       )}
 
-      <div className="grid grid-cols-[320px_1fr_1fr_1fr] gap-3.5">
-        <Card className="flex items-center gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-[320px_1fr_1fr_1fr] gap-3 lg:gap-3.5">
+        <Card className="col-span-2 lg:col-span-1 flex items-center gap-4">
           <Donut value={avg} />
           <div className="flex flex-col gap-2">
             <div className="text-xs text-ink2">模拟考均分</div>
@@ -149,7 +149,7 @@ export default function Report({
         <Stat label="错题待重练" value={String(store.wrongBook.length)} delta="错题本" ok={store.wrongBook.length === 0} />
       </div>
 
-      <div className="flex gap-4 flex-1 min-h-0">
+      <div className="flex flex-col lg:flex-row gap-4 flex-1 min-h-0">
         <div className="flex-1 min-w-0 flex flex-col gap-4">
           <Card>
             <div className="flex items-center justify-between mb-4">
@@ -211,14 +211,14 @@ export default function Report({
           </Card>
         </div>
 
-        <Card className="w-[440px] shrink-0 flex flex-col">
+        <Card className="w-full lg:w-[440px] shrink-0 flex flex-col">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[15px] font-semibold text-ink1">错题本</span>
             <Badge tone={store.wrongBook.length ? "bad" : "ok"}>
               {store.wrongBook.length ? `${store.wrongBook.length} 题待重练` : "暂无错题"}
             </Badge>
           </div>
-          <div className="flex-1 flex flex-col gap-2 overflow-y-auto">
+          <div className="flex-1 flex flex-col gap-2 lg:overflow-y-auto">
             {store.wrongBook.length === 0 && (
               <div className="text-xs text-ink3 leading-relaxed">
                 暂无错题记录。模拟考交卷后错题会自动收录（内置 AI 参考答案判分）；实操题可在练习页手动标记。
@@ -299,7 +299,7 @@ function ReviewModal({ idx, onClose, onOpenLesson }: { idx: number; onClose: () 
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-6" onClick={onClose}>
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-2 sm:p-6" onClick={onClose}>
       <div className="bg-surface rounded-[14px] w-full max-w-[1100px] max-h-full flex flex-col shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-line">
           <div className="flex items-center gap-2.5 flex-wrap">

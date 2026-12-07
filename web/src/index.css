@@ -1,0 +1,20 @@
+/*
+ * 网页版样式入口：复用桌面应用的全局样式与主题 token。
+ * 另外登记两处源码目录供 Tailwind 扫描类名 —— 网页版的 Vite 根目录是 web/，
+ * 不登记的话桌面应用 src/ 里用到的类名（以及给手机加的断点类）不会生成。
+ */
+@import "../../src/index.css";
+@source "../../src";
+@source "./";
+
+/*
+ * 手机浏览器（iOS Safari / 微信内核）聚焦字号小于 16px 的输入框会自动放大整个页面，
+ * 这里在小屏下把文本输入统一提到 16px；电脑端维持桌面应用的 12~13px。
+ * 这条规则不放进 @layer，所以优先级高于 Tailwind 的 text-xs 等字号工具类。
+ */
+@media (max-width: 1023.98px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  textarea {
+    font-size: 16px;
+  }
+}

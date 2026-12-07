@@ -1,10 +1,44 @@
-# 训练师备考平台 · 人工智能训练师（三级）
+# 训练师备考平台 · AI Trainer Prep
 
-Tauri 2 桌面应用：官方真实题库（理论 900 题 + 官方模拟卷 190 题 + 实操 40 题）、
-全真模考加权判分、实操参考答案对照、Python 环境检测/安装辅助、应用内 Jupyter 运行实操题。
+人工智能训练师（三级）备考：官方真实题库（理论 900 题 + 官方模拟卷 190 题 + 实操 40 题）、
+全真模考加权判分、实操答案核对。有桌面应用和网页版两种形态，内容与数据相同。
 
-## 下载安装
+## 网页版（手机 / 电脑浏览器）
 
+不需要安装，打开网址就能用。部署后的地址：<https://ggygy.github.io/ai-trainer-platform/>
+（`.github/workflows/pages.yml` 在推送到 `main` 后自动部署，见下方「部署」）。
+
+- 理论刷题、模拟考试、实操作答与答案核对都有；学习数据保存在当前浏览器里，换设备前先到「成绩错题」导出，在新设备上导入。
+- 代码题直接在浏览器里运行 Python，不用装 Python 和 Jupyter：在下划线处填空，点「从头运行」看输出，再点「检查答案」
+  逐空核对（填错、没填、运行报错会定位到具体的空）。也可以把在自己电脑的 Jupyter 里做完的 `.ipynb` 交进来核对。
+- 第一次做代码题要下载 Python 运行环境和这道题的素材（每题 20～142MB，下载过一次就留在浏览器里，之后不再下载）。
+  电脑端打开题目会自动准备（超过 100MB 的 3.2.1、3.2.4 要自己点）；手机端点「运行验证」才开始下载。
+- 3.2.1、3.2.4（约 142MB 的模型）和 2.2.1（15 万行数据）建议用电脑做；手机上能跑，只是慢。
+- 下载很慢或失败时，在「运行资源地址」里（电脑端在左侧栏底部，手机端在右上角）换成能访问的资源目录地址，
+  也可以直接打开带参数的地址：`…/?assets=https://你的资源目录/`。
+- 手机上可以从浏览器菜单「添加到主屏幕」，像 App 一样全屏使用。
+
+### 部署（维护者）
+
+- 网页：推送到 `main` 后由 `.github/workflows/pages.yml` 只构建 `web/` 并发布到 GitHub Pages。
+  首次要在仓库 Settings → Pages 里把 Source 选为 **GitHub Actions**；部署在子路径（`/<仓库名>/`），
+  仓库变量 `BASE_PATH` 可覆盖。
+- 运行时资源（Pyodide、库、各题素材与模型，约 340MB）不在仓库里，在本机生成并发布一次：
+
+  ```bash
+  node scripts/web-assets.mjs sync --materials "<人工智能训练师三级上网素材 目录>"
+  node scripts/web-assets.mjs publish        # 发到 GitHub Release web-assets-v1；--dry-run 先看会传什么
+  ```
+
+  发布后素材与模型就是公开可下载的（仓库是 public），所以由维护者决定何时发布。资源内容变了（题目素材、Pyodide 版本）
+  要重跑这两步并重新部署网页（清单 `web/src/data/web-assets.json` 随代码提交）：Release 里的文件名带着内容哈希，
+  重复发布只上传变过的文件。
+- 想把资源放到别处（国内访问更快）：`node scripts/web-assets.mjs publish --dry-run --stage <目录>` 会按 Release 的命名
+  把文件铺平到一个目录，把整个目录（或 `.web-assets/` 原样的目录结构）放到任意静态空间，然后在界面里填上它的地址。
+
+## 桌面应用：下载安装
+
+Tauri 2 桌面应用：内置 Python 环境检测 / 安装辅助与应用内 Jupyter，适合在自己电脑上完整地跑实操题。
 每次推送到 `main` 会自动构建并发布新版本，到 [Releases](../../releases) 页面下载最新的安装包。
 
 **macOS**：按芯片选包——Apple Silicon（M 系列）用 `*_aarch64.dmg`，Intel 芯片用
@@ -28,7 +62,7 @@ v0.4.0 起支持应用内自更新：侧边栏底部「检查更新」可自动�
 更新源为 GitHub Releases（minisign 签名校验）；网络不佳或下载失败时可在更新弹窗里
 直达 Releases 页手动下载。v0.4.0 之前的版本需要手动安装一次 v0.4.0+，此后即可应用内更新。
 
-## 发版流程
+## 发版流程（桌面应用）
 
 - **日常快照**：push 到 `main` 自动构建 Pre-release（tag `v版本-日期-sha`），用于随时尝鲜；
 - **正式发版**：GitHub → Actions → 「发布版本」→ 输入版本号（如 `0.2.0`）→ 自动写入
@@ -44,6 +78,9 @@ v0.4.0 起支持应用内自更新：侧边栏底部「检查更新」可自动�
 ```bash
 npm install
 npm run tauri dev   # 桌面应用开发调试
-npm run test:ui     # 10 场景 E2E（需 vite dev 在 1420）
+npm run dev:web     # 网页版开发调试（http://localhost:5173，手机同一局域网访问加 -- --host）
+npm run test:ui     # 桌面应用 10 场景 E2E（需 npm run dev 在 1420）
 npm run test:full   # 全真模考完整回归（190 题全卷）
+npm run test:web    # 网页版 E2E（电脑 8 场景；-- --mobile 手机 5 场景）
+npm run test:grade  # 实操核对逻辑的自动检查
 ```

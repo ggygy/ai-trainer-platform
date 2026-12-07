@@ -1,0 +1,60 @@
+# 网页版（web/）部署到 GitHub Pages：只构建网页版，不碰桌面应用（桌面版走 build.yml / release.yml）。
+# 地址：https://<账号>.github.io/<仓库名>/ —— 项目站点部署在子路径，BASE_PATH 按仓库名自动算（仓库变量 BASE_PATH 可覆盖，
+# 比如绑了自定义域名时设成 /）。首次使用要在仓库 Settings → Pages 里把 Source 选成 GitHub Actions。
+#
+# 代码题的运行时资源（Pyodide、库、素材、模型等约 340MB）不在仓库里：由本机运行
+#   node scripts/web-assets.mjs publish
+# 发到 GitHub Release web-assets-v1。构建时用 VITE_ASSETS_RELEASE 把这个 Release 的下载地址编进网页，
+# 运行时找不到本站的 assets/ 目录就去那里取（之后还能在界面里换成别的地址）。
+# 注意：发布资源后素材与模型就是公开可下载的了，这一步由人来决定。
+name: 网页版部署
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# deploy-pages 需要 pages: write 与 id-token: write（OIDC）
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+
+      - run: npm run build:web
+        env:
+          BASE_PATH: ${{ vars.BASE_PATH || format('/{0}/', github.event.repository.name) }}
+          VITE_ASSETS_RELEASE: https://github.com/${{ github.repository }}/releases/download/web-assets-v1/
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

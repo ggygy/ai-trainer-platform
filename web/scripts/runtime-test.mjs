@@ -1,9 +1,12 @@
 // 网页版浏览器 Python 运行时的端到端测试：无头浏览器里把 20 道代码题填入参考答案、在浏览器里从头运行，按核对项评判。
-// 运行：npm run test:runtime [-- --cold] [--only=1.1.1,2.2.3] [--no-ui] [--ui-only]
+// 运行：npm run test:runtime [-- --cold] [--only=1.1.1,2.2.3] [--no-ui] [--ui-only] [--base=地址] [--release-fallback]
 // 前提：① 开发服务器已起（npm run dev:web，端口 5173）；② 资源目录已生成（node scripts/web-assets.mjs sync，参数见脚本头部）。
 // 内容：① 调试页 dev/harness.html 连跑 20 题（同一个页面、同一个运行时，换题不换线程）；
 //       ② 正式界面走一遍：填空 → 检查答案 → 从头运行 → 输出与核对结论落库；填错一处 → 报错定位到行；手机尺寸下「运行验证」。
 // --cold：每道题新开一个浏览器上下文（缓存是空的），量到的是这道题第一次打开的真实开销（走开发服务器本地的资源目录）。
+// --base=地址：正式界面从别的地址打开（比如生产构建的预览服务，部署在子路径时带全路径）；只能配合 --ui-only（调试页不进构建产物）。
+// --release-fallback：模拟「本站没有资源目录」的部署——把镜像上的非脚本资源也拦掉，只留模块脚本，
+//   其余（解释器、标准库、库、素材、字体）必须由构建时 VITE_ASSETS_RELEASE 指定的 Release 兜底来源提供。
 import assert from "node:assert";
 import { createRequire } from "node:module";
 import { launchBrowser, trackJsErrors } from "./browser.mjs";
@@ -12,8 +15,9 @@ const notebooks = require("../../src/data/practicalNotebooks.json").notebooks;
 const expected = require("../../src/data/practicalExpected.json").expected;
 const blanks = require("../../src/data/practicalBlanks.json").blanks;
 
-const BASE = "http://localhost:5173";
 const args = process.argv.slice(2);
+const BASE = (args.find((a) => a.startsWith("--base="))?.slice(7) ?? "http://localhost:5173").replace(/\/?$/, "/");
+const RELEASE_FALLBACK = args.includes("--release-fallback");
 const COLD = args.includes("--cold");
 const NO_UI = args.includes("--no-ui");
 const UI_ONLY = args.includes("--ui-only");
@@ -45,24 +49,26 @@ const step = async (name, fn) => {
   }
 };
 
-async function precheck() {
-  let up = false;
-  try {
-    up = (await fetch(BASE + "/")).ok;
-  } catch {
-    /* 没起 */
+/** 这个地址能不能打开。开发服务器可能只监听 IPv6 的 ::1 或 IPv4 的 127.0.0.1 之一，而 Node 解析 localhost 的先后不固定：两个都试 */
+async function reachable(url) {
+  const u = new URL(url);
+  const list = u.hostname === "localhost" ? ["127.0.0.1", "[::1]"] : [u.host];
+  for (const host of list) {
+    try {
+      if ((await fetch(`${u.protocol}//${host}${u.port ? `:${u.port}` : ""}${u.pathname}${u.search}`, { signal: AbortSignal.timeout(5000) })).ok) return true;
+    } catch {
+      /* 换下一个地址再试 */
+    }
   }
-  if (!up) {
-    console.log(`✗ 开发服务器没起：先在另一个终端运行 npm run dev:web（${BASE}）`);
+  return false;
+}
+
+async function precheck() {
+  if (!(await reachable(BASE))) {
+    console.log(`${BASE} 打不开：先起服务（开发用 npm run dev:web；生产构建用 npm run preview:web 或任意静态服务器）`);
     process.exit(2);
   }
-  let status = 0;
-  try {
-    status = (await fetch(BASE + "/assets/manifest.json")).status;
-  } catch {
-    /* 没挂资源目录 */
-  }
-  if (status !== 200) {
+  if (!(await reachable(BASE + "assets/manifest.json")) && !RELEASE_FALLBACK) {
     console.log("✗ /assets/ 下没有资源目录：先运行 node scripts/web-assets.mjs sync 生成 .web-assets/（参数见脚本头部），开发服务器会自动把它挂到 /assets/");
     process.exit(2);
   }
@@ -95,7 +101,7 @@ async function main() {
         ctx = await browser.newContext();
         page = await ctx.newPage();
         trackJsErrors(page, jsErrors);
-        await warmup(page, `${BASE}/dev/harness.html`);
+        await warmup(page, `${BASE}dev/harness.html`);
       }
       await page.waitForFunction(() => window.harness, null, { timeout: 60000 });
       const started = Date.now();
@@ -157,9 +163,14 @@ async function main() {
 async function uiFlow(browser, jsErrors) {
   const url = (qid) => {
     const [a, b, c] = qid.split(".");
-    return `${BASE}/?page=practical-exam&group=${a}.${b}&idx=${Number(c) - 1}`;
+    return `${BASE}?page=practical-exam&group=${a}.${b}&idx=${Number(c) - 1}`;
   };
   const QID = "2.1.4"; // 画图题：有图、有数值输出、有结果文件，跑得快（1.1.x 是把图存成文件，单元格输出里没有图）
+  /** 模拟「本站没有资源目录」：镜像上只留模块脚本，其余一律当作不存在 */
+  const blockMirrors = (ctx) =>
+    RELEASE_FALLBACK
+      ? ctx.route((u) => /npmmirror\.com|jsdelivr\.net/.test(u.hostname) && !/\.mjs$/.test(u.pathname), (route) => route.abort())
+      : Promise.resolve();
   const refs = blanks[QID].ref;
   /** 等运行环境就绪（电脑端自动准备，手机端点了才准备） */
   const waitReady = async (page, label) => {
@@ -208,6 +219,7 @@ async function uiFlow(browser, jsErrors) {
     const page = await ctx.newPage();
     trackJsErrors(page, jsErrors);
     page.setDefaultTimeout(30000);
+    await blockMirrors(ctx);
     await warmup(page, url(QID));
     await page.getByTestId("runtime-status").waitFor();
     assert.equal(await page.locator('[data-testid^="blank-"]').count(), refs.length, "空位输入框数应等于参考写法数");
@@ -236,6 +248,7 @@ async function uiFlow(browser, jsErrors) {
     const page = await ctx.newPage();
     trackJsErrors(page, jsErrors);
     page.setDefaultTimeout(30000);
+    await blockMirrors(ctx);
     await warmup(page, url(QID));
     await page.getByTestId("runtime-status").waitFor();
     await fill(page, refs);
@@ -255,6 +268,7 @@ async function uiFlow(browser, jsErrors) {
     const page = await ctx.newPage();
     trackJsErrors(page, jsErrors);
     page.setDefaultTimeout(30000);
+    await blockMirrors(ctx);
     await warmup(page, url(QID));
     await page.getByTestId("runtime-status").waitFor();
     await page.getByRole("button", { name: "运行验证" }).waitFor();

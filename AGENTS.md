@@ -28,6 +28,9 @@ npm run test:web       # 网页版 E2E（电脑 1440×900，8 场景，需 dev:w
                        #   只测界面与静态核对：资源请求全部拦截，不需要资源目录
 npm run test:runtime   # 网页版浏览器运行时 E2E：20 道代码题填入参考答案、在浏览器里跑完并核对（71 项），再走正式界面的填空 / 运行 / 报错定位
                        #   需要 dev:web 已运行 + 本地资源目录（node scripts/web-assets.mjs sync，见脚本头部；约 340MB，不进仓库）；-- --cold 每题用空缓存
+                       #   -- --ui-only --base=<地址> --release-fallback：对着生产构建的预览服务跑界面部分，模拟「本站没有资源目录」的部署
+node scripts/web-assets.mjs publish [--dry-run]   # 把资源目录发到 GitHub Release web-assets-v1（需要 gh 登录）。素材会因此公开，由人决定何时跑
+node scripts/web-icons.mjs                        # 网页版图标：从 web/public/favicon.svg 生成 web/public/icons/（产物已入库，改了图标才重跑）
 cd src-tauri && cargo check   # Rust 侧类型检查
 ```
 
@@ -81,6 +84,8 @@ scripts/fixtures/               # 核对逻辑的夹具（来源与预期见其�
 scripts/web-assets.mjs    # 网页版运行时的静态资源：建本地资源目录 .web-assets/（Pyodide、onnxruntime-web、纯 Python 包、各题素材与模型，约 340MB，不进仓库）
                           #   并生成应用用的清单 web/src/data/web-assets.json；check 校验、manifest 只重生成清单。sync 要带 --materials <素材目录>
 scripts/web-assets-font.py # 画图用的中文字体：把思源黑体子集化成 1.6MB 的 web/public/assets/fonts/atp-sans-sc.otf（已入库，平时不用重跑）
+scripts/web-icons.mjs    # 网页版的图标与 PWA 用图（playwright 渲染 favicon.svg → web/public/icons/*.png，已入库）
+.github/workflows/pages.yml # 网页版部署：推送到 main 时只构建 web/ 发到 GitHub Pages（BASE_PATH 按仓库名；VITE_ASSETS_RELEASE 指向资源 Release）
 scripts/tsconfig.json   # scripts/ 下 TS 的类型检查配置（npm run test:grade 会跑 tsc -p scripts）
 web/                     # 纯网页版（第二个构建目标，不带 Tauri 运行时）；对桌面应用只增不改
   vite.config.ts         # root=web/；别名 @app/* → src/*、@tauri-apps/* → web/src/lib/tauri/*（空实现）；产物在 dist-web/
@@ -106,7 +111,8 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
     assets.ts            #   资源下载与缓存：Cache Storage → 多个来源轮试（自己的资源目录优先）→ 15 秒卡住检测、断点续传 → 核对大小与 sha256
     packages.ts          #   每道题要装什么、要下载多少；资源根地址的规范化（parseBases / assetBases）
     asset-cache.ts       #   Cache Storage 的键与清空（页面与两个线程共用）
-  src/data/web-assets.json # 资源清单（scripts/web-assets.mjs 生成后入库）：每个文件的大小与 sha256、纯 Python 包、每道题首次打开要下载的文件
+  src/data/web-assets.json # 资源清单（scripts/web-assets.mjs 生成后入库）：每个文件的大小、sha256 与发布到 Release 时的文件名，纯 Python 包，每题首次打开要下载的文件
+  public/                # 网页版的静态文件：index 图标、manifest.webmanifest（添加到主屏幕；不做 Service Worker）、assets/fonts 中文字体
   dev/harness.html + src/dev/harness.ts # 调试页（不进构建产物）：不经过界面直接准备一道题、运行、核对，给 runtime-test 驱动
   scripts/ui-test.mjs    # 网页版 E2E（电脑 / --mobile），夹具与桌面版共用 scripts/fixtures/
   scripts/runtime-test.mjs # 浏览器运行时 E2E：调试页连跑 20 题 + 正式界面的填空 / 运行 / 报错定位；scripts/browser.mjs 是两个脚本共用的浏览器启动
@@ -115,7 +121,8 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
 ## 架构决策记录（ADR）
 
 重大技术选型的「为什么」见 `docs/adr/`（README.md 有索引）：技术栈、数据层无数据库、
-答案三级分层判分、Rust 子进程策略、Jupyter iframe、查询参数路由、E2E 方案、PEP 668 处理。
+答案三级分层判分、Rust 子进程策略、Jupyter iframe、查询参数路由、E2E 方案、PEP 668 处理、
+纯网页版与浏览器运行时（0019）、网页版外壳（0020）、实操核对模型（0021）。
 改架构前先读对应 ADR；推翻某条决策时新增编号 ADR 并在旧文件标注「已被取代」，不删除旧文件。
 
 ## 领域要点（改内容前必读）
@@ -172,6 +179,15 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
 - **模块线程的坑**：脚本语法错误不会回包、只触发 `error` 事件，每个 worker 都必须挂 `onerror` 并把未完成的请求全部 reject；
   开发模式下线程脚本会引 `/@vite/client`，测试里不能屏蔽它；`configureServer` 钩子不能有返回值（返回了就变成 post 钩子）。
   FS 删不掉当前工作目录（EBUSY），要先 chdir 走。Pyodide 的 `plt.show()` 不关图，垫片里把它换成「显示后关闭」（Jupyter 的语义）。
+- **网页版的资源从哪来**：优先级是「与应用放在一起的资源目录（或用户填的地址）→ 公开镜像 → 发布资源的 GitHub Release」，
+  Release 只做兜底：文件是平铺的 ASCII 名，末尾带内容哈希（清单里的 `release` 字段；名字跟着内容变，所以 publish
+  「Release 里已有的跳过」不会漏掉改过的文件），而且**模块脚本（.mjs）不能从 Release 取**——Pyodide 与 onnxruntime
+  的入口脚本会按目录名去 import 同目录的其它脚本，平铺的文件名对不上；
+  这几个脚本镜像上都有。构建时用 `VITE_ASSETS_RELEASE` 指定 Release 地址（pages.yml 已带）；本地开发不设，资源走
+  dev 服务器的 `/assets/`。本机到 github.com 经常连不上、jsDelivr 时快时慢，所以别把「默认地址一定能通」当前提，
+  换地址的入口（设置弹窗、`?assets=`）和 `test:runtime -- --release-fallback` 要一直保持可用。
+- **发布资源 = 素材公开**：`web-assets.mjs publish` 会把各题的素材与模型传到公开仓库的 Release，这一步必须由用户决定；
+  写代码、写文档时不要顺手执行。Release 建成预发布且不当「最新版」，免得顶掉桌面版的应用内更新（它跟着最新正式版走）。
 - **模型指标随库版本与平台变**：xgboost / 随机森林的 R²、MSE 在不同版本、浏览器与本地之间有小出入，所以核对项分「官方」
   （参考答案原文写明的数值，`official: true`）与「参考实跑值」（容差按实测放宽，依据写在 `tolNote`），见 `practical/expected-checks.json`。
 - **应用内更新（ADR-0016）**：端点 `releases/latest/download/latest.json` 只命中非预发布 Release，
@@ -200,3 +216,6 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
 7. 动了浏览器运行时（`web/src/lib/runtime/`、`web/src/components/notebook/`、`src/lib/notebook/runtime-prelude.py`、`scripts/web-assets*.mjs`）
    或核对项数据：`npm run test:runtime` 全过（20 题、71 项核对，无 JS 报错）；资源清单算法改了还要 `node scripts/web-assets.mjs check`。
    `runtime-prelude.py` 桌面版也在用，改完照常跑第 3 项与 `npm run test:grade -- --run`。
+8. 动了资源来源、构建配置或部署（`web/src/lib/runtime/assets.ts`、`web/vite.config.ts`、`pages.yml`）：按子路径构建一次并对着预览服务跑
+   `npm run test:runtime -- --ui-only --base=<预览地址> --release-fallback`（例：`BASE_PATH=/repo/ VITE_ASSETS_RELEASE=<Release 地址> npm run build:web`
+   后用任意静态服务托管 dist-web），确认资源能从兜底来源取到。

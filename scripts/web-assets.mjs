@@ -9,6 +9,13 @@
 //       校验资源目录里每个文件的大小与 sha256，打印每道题首次打开要下载多少。
 //   node scripts/web-assets.mjs manifest
 //       只按现有的资源目录重新生成两份清单（清单的算法改了时用，不下载）。
+//   node scripts/web-assets.mjs publish [--out 输出目录] [--tag web-assets-v1] [--dry-run] [--stage 目录]
+//       发布到 GitHub Release（仓库取 git remote origin；需要 gh 已登录）。Release 里的文件是平铺的，名字用 releaseName
+//       转成 ASCII 并带上内容哈希（应用清单里记着对应关系）：名字相同就是内容相同，所以 Release 里已经有的直接跳过，
+//       内容变了的文件以新名字传上去（旧文件可以手动删），manifest.json 也传一份。
+//       发布后素材与模型就是公开可下载的了（仓库是 public），所以这一步由人来决定什么时候跑。
+//       --dry-run 只列出要传什么；--stage 目录 另把文件按 Release 的命名铺平到该目录（自己放到别的静态空间时用）。
+//       网页构建时带 VITE_ASSETS_RELEASE=<Release 下载地址>，运行时找不到本站的 assets/ 目录就去那里取（.github/workflows/pages.yml 已带）。
 //
 // 资源目录里的路径就是运行时（web/src/lib/runtime/assets.ts）拼地址用的路径：
 //   pyodide/…  Pyodide 核心与 wheel     pypi/…  纯 Python 包的 wheel     ort/…  onnxruntime-web
@@ -16,8 +23,10 @@
 // 中文字体在 web/public/assets/fonts/（已入库），清单里一并登记。
 // 网络会无预警停住：每个文件在多个镜像间轮试，30 秒没有新数据就中止重来，下完校验 sha256。
 import { createHash } from "node:crypto";
-import { copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -25,6 +34,8 @@ const OUT_DEFAULT = join(ROOT, ".web-assets");
 const MANIFEST_APP = join(ROOT, "web/src/data/web-assets.json");
 const FONT = "fonts/atp-sans-sc.otf";
 const FONT_FILE = join(ROOT, "web/public/assets", FONT);
+/** 资源发布在哪个 Release（tag）；网页构建时 VITE_ASSETS_RELEASE 指向它的下载地址 */
+const RELEASE_TAG = "web-assets-v1";
 
 const PYODIDE = "314.0.8";
 const ORT = "1.31.1";
@@ -66,7 +77,17 @@ const ORT_FILES = [
 const usage = `网页版运行时资源
   node scripts/web-assets.mjs sync    [--materials 素材目录] [--seed 已有镜像目录] [--out 输出目录]   建本地资源目录并生成清单
   node scripts/web-assets.mjs check   [--out 输出目录]                                              校验完整性
-  node scripts/web-assets.mjs manifest                                                             只重新生成清单`;
+  node scripts/web-assets.mjs manifest                                                             只重新生成清单
+  node scripts/web-assets.mjs publish  [--out 输出目录] [--tag web-assets-v1] [--dry-run] [--stage 目录]  发布到 GitHub Release`;
+
+/**
+ * Release 里的文件是平铺的，名字只能是 ASCII（GitHub 会把中文之类的字符从文件名里去掉）：斜杠换成 __，
+ * 其余不在安全集合里的字符换成 _，末尾接一段内容哈希。名字跟着内容变：Release 里的同名文件一定是同一份内容，
+ * 发布时「已经有的跳过」才不会漏掉内容改过的文件；转写过字符的路径之间也不会撞名。
+ * 应用清单（web/src/data/web-assets.json）里记着每个路径对应的这个名字，运行时按它拼 Release 的下载地址。
+ */
+const HASH_SUFFIX = 8;
+const releaseName = (path, sha256) => `${path.replaceAll("/", "__").replace(/[^A-Za-z0-9._-]/g, "_")}.${sha256.slice(0, HASH_SUFFIX)}`;
 
 // ── 小工具 ──────────────────────────────────────────────────────────────────
 const die = (msg) => {
@@ -228,10 +249,15 @@ async function writeDirManifest(outDir) {
 function writeAppManifest(outDir, files) {
   const lock = loadLock(outDir);
   const info = {
-    _comment: "网页版运行时的资源清单（scripts/web-assets.mjs 生成，不要手改）。files = 全部资源文件的大小与 sha256（路径相对资源根目录）；pure = 纯 Python 包及其依赖的 wheel 文件名；questions = 每道代码题首次打开要下载的全部文件。",
+    _comment: "网页版运行时的资源清单（scripts/web-assets.mjs 生成，不要手改）。files = 全部资源文件的大小与 sha256（路径相对资源根目录）及其发布到 Release 时用的文件名 release；pure = 纯 Python 包及其依赖的 wheel 文件名；questions = 每道代码题首次打开要下载的全部文件。",
     pyodide: PYODIDE,
     ort: ORT,
-    files: Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b))),
+    releaseTag: RELEASE_TAG,
+    files: Object.fromEntries(
+      Object.entries(files)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([path, info]) => [path, { ...info, release: releaseName(path, info.sha256) }]),
+    ),
     pure: Object.fromEntries(["openpyxl", "seaborn", "imbalanced-learn"].map((n) => [n, [PURE[n].file, ...PURE[n].deps.map((d) => PURE[d].file)]])),
     questions: {},
   };
@@ -352,6 +378,87 @@ async function manifest({ outDir }) {
   process.exit(ok ? 0 : 1);
 }
 
+/** 跑一条 gh 命令：返回是否成功；capture 时拿回标准输出 */
+function gh(args, capture = false) {
+  const r = spawnSync("gh", args, capture ? { encoding: "utf8" } : { stdio: "inherit" });
+  if (r.error) die(`运行 gh 失败（要先安装并 gh auth login）：${r.error.message}`);
+  return r.status === 0 ? (capture ? r.stdout : true) : false;
+}
+
+/** git remote origin → 「账号/仓库」 */
+function remoteRepo() {
+  const r = spawnSync("git", ["remote", "get-url", "origin"], { encoding: "utf8", cwd: ROOT });
+  const m = /github\.com[/:]([^/]+)\/([^/]+?)(?:\.git)?\s*$/.exec(r.stdout ?? "");
+  if (!m) die("认不出 git remote origin 的 GitHub 仓库（账号/仓库）");
+  return `${m[1]}/${m[2]}`;
+}
+
+async function publish({ outDir, tag, dryRun, stage }) {
+  const manifestFile = join(outDir, "manifest.json");
+  if (!existsSync(manifestFile)) die(`没有 ${manifestFile}：先运行 sync`);
+  const { files } = JSON.parse(readFileSync(manifestFile, "utf8"));
+  const items = Object.keys(files)
+    .sort()
+    .map((path) => ({
+      path,
+      name: releaseName(path, files[path].sha256),
+      file: path === FONT ? FONT_FILE : join(outDir, path),
+      size: files[path].size,
+      // 文件名去掉末尾的内容哈希之后，与把斜杠换成 __ 的路径不一样，就是转写过字符的（素材里有中文名、空格）
+      transcribed: path.replaceAll("/", "__").replace(/[^A-Za-z0-9._-]/g, "_") !== path.replaceAll("/", "__"),
+    }));
+  const names = items.map((i) => i.name);
+  const clash = names.filter((n, i) => names.indexOf(n) !== i);
+  if (clash.length) die(`Release 文件名撞了：${clash.join("、")}`);
+  const renamed = items.filter((i) => i.transcribed);
+  const total = items.reduce((n, i) => n + i.size, 0);
+  console.log(`Release ${tag}：${items.length} 个文件，共 ${mb(total)}（其中 ${renamed.length} 个的文件名经过转写）`);
+  if (dryRun) for (const i of renamed) console.log(`  ${i.path}  →  ${i.name}`);
+  // 清单里也写上 release 名：铺平之后目录结构没有了，光看文件名认不出是哪个资源
+  const withNames = Object.fromEntries(items.map((i) => [i.path, { ...files[i.path], release: i.name }]));
+  const releaseManifest = JSON.stringify({ version: 1, note: "网页版运行时资源清单（Release 布局：files 的键是资源路径，release 是这里的文件名）", files: withNames }, null, 1) + "\n";
+
+  if (stage) {
+    mkdirSync(stage, { recursive: true });
+    for (const i of items) copyFileSync(i.file, join(stage, i.name));
+    writeFileSync(join(stage, "manifest.json"), releaseManifest);
+    console.log(`✓ 已按 Release 的命名铺平到 ${stage}`);
+  }
+  if (dryRun) return;
+
+  const repo = remoteRepo();
+  const have = new Set();
+  const view = gh(["release", "view", tag, "--repo", repo, "--json", "assets"], true);
+  if (view) {
+    for (const a of JSON.parse(view).assets ?? []) have.add(a.name);
+  } else if (!gh(["release", "create", tag, "--repo", repo, "--title", "网页版运行时资源", "--notes", "纯网页版的代码题在浏览器里运行要下载的 Python 运行时、库、素材与模型，由 scripts/web-assets.mjs publish 上传。", "--prerelease", "--latest=false"])) {
+    // 预发布、且不当「最新版」：桌面版的应用内更新跟着最新正式版走，不能被这个资源 Release 顶掉
+    die(`创建 Release ${tag} 失败`);
+  }
+  const dir = mkdtempSync(join(tmpdir(), "atp-web-assets-"));
+  let uploaded = 0;
+  try {
+    for (const i of items) {
+      if (have.has(i.name)) continue;
+      const staged = join(dir, i.name);
+      copyFileSync(i.file, staged);
+      if (!gh(["release", "upload", tag, staged, "--repo", repo, "--clobber"])) die(`上传 ${i.name} 失败；重新运行 publish 会从没传的接着传`);
+      uploaded++;
+      console.log(`  ✓ ${i.name}  ${mb(i.size)}`);
+    }
+    writeFileSync(join(dir, "manifest.json"), releaseManifest);
+    if (!gh(["release", "upload", tag, join(dir, "manifest.json"), "--repo", repo, "--clobber"])) die("上传 manifest.json 失败");
+    uploaded++;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  console.log(`\n✓ ${uploaded > 1 ? `上传 ${uploaded - 1} 个资源文件，` : ""}${uploaded ? "清单已更新" : "文件都在了"}：https://github.com/${repo}/releases/tag/${tag}`);
+  // manifest.json 每次都重传：内容变了（素材、Pyodide 版本）的文件名字也变了，要重新部署网页才会用上新的名字
+  if (have.size && items.some((i) => !have.has(i.name)))
+    console.log("  有内容变过的文件是以新名字传的：提交新的 web/src/data/web-assets.json 并重新部署网页后才生效；Release 里旧名字的文件不影响使用，可以删掉");
+  console.log(`  网页构建时带 VITE_ASSETS_RELEASE=https://github.com/${repo}/releases/download/${tag}/`);
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 const arg = (name, fallback) => {
   const hit = rest.find((a) => a === name || a.startsWith(`${name}=`));
@@ -360,10 +467,13 @@ const arg = (name, fallback) => {
   const next = rest[rest.indexOf(name) + 1];
   return next && !next.startsWith("--") ? next : fallback;
 };
+const stageArg = arg("--stage", undefined);
 const opts = { outDir: resolve(ROOT, arg("--out", OUT_DEFAULT)), seed: arg("--seed", process.env.WEB_ASSETS_SEED), materials: resolve(arg("--materials", process.env.MATERIALS ?? "")) };
+const stageDir = stageArg ? resolve(stageArg) : undefined;
 if (cmd === "sync") await sync(opts);
 else if (cmd === "check") await check(opts);
 else if (cmd === "manifest") await manifest(opts);
+else if (cmd === "publish") await publish({ outDir: opts.outDir, tag: arg("--tag", RELEASE_TAG), dryRun: rest.includes("--dry-run"), stage: stageDir });
 else {
   console.log(usage);
   process.exit(cmd ? 1 : 0);

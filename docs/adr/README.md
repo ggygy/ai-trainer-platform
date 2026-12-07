@@ -22,6 +22,9 @@
 | [0016](0016-in-app-updater.md) | 应用内更新：tauri-plugin-updater + GitHub Releases 自更新 | 已接受 | 2026-10-13 |
 | [0017](0017-jupyter-ws-append-token.md) | 内嵌 Jupyter 内核 WS 认证改 URL token（appendToken），绕开三方 cookie 拦截 | 已接受 | 2026-10-20 |
 | [0018](0018-macos-dual-arch-build.md) | macOS 双架构构建：同机交叉编译 Intel x64 dmg，updater/校验清单配套 | 已接受 | 2026-10-26 |
+| [0019](0019-web-build-and-browser-runtime.md) | 纯网页版：第二个构建目标 + 浏览器 Python 运行时（Pyodide、onnxruntime-web 桥、资源来源与优先级） | 已接受 | 2026-12-08 |
+| [0020](0020-responsive-shell-and-routing.md) | 网页版外壳：手机优先 + lg: 电脑布局，地址栏路由 push / replace / popstate | 已接受 | 2026-12-08 |
+| [0021](0021-practical-check-model.md) | 实操核对模型：要点对照、代码逐空判定、运行核对（官方 / 参考实跑值） | 已接受 | 2026-12-08 |
 
 ## 新增 ADR 的约定
 

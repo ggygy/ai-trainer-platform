@@ -1,259 +1,323 @@
 {
- "_comment": "网页版运行时的资源清单（scripts/web-assets.mjs 生成，不要手改）。files = 全部资源文件的大小与 sha256（路径相对资源根目录）；pure = 纯 Python 包及其依赖的 wheel 文件名；questions = 每道代码题首次打开要下载的全部文件。",
+ "_comment": "网页版运行时的资源清单（scripts/web-assets.mjs 生成，不要手改）。files = 全部资源文件的大小与 sha256（路径相对资源根目录）及其发布到 Release 时用的文件名 release；pure = 纯 Python 包及其依赖的 wheel 文件名；questions = 每道代码题首次打开要下载的全部文件。",
  "pyodide": "314.0.8",
  "ort": "1.31.1",
+ "releaseTag": "web-assets-v1",
  "files": {
   "fonts/atp-sans-sc.otf": {
    "size": 1599864,
-   "sha256": "5c7973bd734d26fcaa499376b8e3e3a6e7f55988dc8055ac1f96301fc1c487c4"
+   "sha256": "5c7973bd734d26fcaa499376b8e3e3a6e7f55988dc8055ac1f96301fc1c487c4",
+   "release": "fonts__atp-sans-sc.otf.5c7973bd"
   },
   "materials/1.1.1/patient_data.csv": {
    "size": 22996,
-   "sha256": "1dca56eed4f5a447e31a47e71a1bb0e645fc369dbd9507300b0cca0d3d6f8e91"
+   "sha256": "1dca56eed4f5a447e31a47e71a1bb0e645fc369dbd9507300b0cca0d3d6f8e91",
+   "release": "materials__1.1.1__patient_data.csv.1dca56ee"
   },
   "materials/1.1.2/sensor_data.csv": {
    "size": 604795,
-   "sha256": "c9d9b70f406bd014023ff96e8ad94afd217353954dbf3b648dd9a879b91d9bf4"
+   "sha256": "c9d9b70f406bd014023ff96e8ad94afd217353954dbf3b648dd9a879b91d9bf4",
+   "release": "materials__1.1.2__sensor_data.csv.c9d9b70f"
   },
   "materials/1.1.3/credit_data.csv": {
    "size": 583251,
-   "sha256": "2d040de2559c987043fec64aa5fc4ef1805f3bb1bc518bbb54989f3e15af9fe5"
+   "sha256": "2d040de2559c987043fec64aa5fc4ef1805f3bb1bc518bbb54989f3e15af9fe5",
+   "release": "materials__1.1.3__credit_data.csv.2d040de2"
   },
   "materials/1.1.4/user_behavior_data.csv": {
    "size": 68060,
-   "sha256": "0147d06abc773fe47e16ea4c71003b553c99f159c8f3feeb71f76973a867aa91"
+   "sha256": "0147d06abc773fe47e16ea4c71003b553c99f159c8f3feeb71f76973a867aa91",
+   "release": "materials__1.1.4__user_behavior_data.csv.0147d06a"
   },
   "materials/1.1.5/vehicle_traffic_data.csv": {
    "size": 52213,
-   "sha256": "8184e508e9787647d82963e0393db26750051d9739afbd2b870faa6674453f86"
+   "sha256": "8184e508e9787647d82963e0393db26750051d9739afbd2b870faa6674453f86",
+   "release": "materials__1.1.5__vehicle_traffic_data.csv.8184e508"
   },
   "materials/2.1.1/auto-mpg.csv": {
    "size": 18108,
-   "sha256": "6fc0f7dcca8ffdae68e2592993e8dd8883e9e52627affdb7532f69e4b54a8ad4"
+   "sha256": "6fc0f7dcca8ffdae68e2592993e8dd8883e9e52627affdb7532f69e4b54a8ad4",
+   "release": "materials__2.1.1__auto-mpg.csv.6fc0f7dc"
   },
   "materials/2.1.2/大学生低碳生活行为的影响因素数据集.xlsx": {
    "size": 63152,
-   "sha256": "aa3ccf118a49b8b5492b8701b374d8eb5afe516ae10d0a164c41371107120322"
+   "sha256": "aa3ccf118a49b8b5492b8701b374d8eb5afe516ae10d0a164c41371107120322",
+   "release": "materials__2.1.2___________________.xlsx.aa3ccf11"
   },
   "materials/2.1.3/finance数据集.csv": {
    "size": 7270450,
-   "sha256": "ffa9184a8ba53082c3d06f04b70e6f5322cc67433edd03035213280ab8acee57"
+   "sha256": "ffa9184a8ba53082c3d06f04b70e6f5322cc67433edd03035213280ab8acee57",
+   "release": "materials__2.1.3__finance___.csv.ffa9184a"
   },
   "materials/2.1.4/medical_data.csv": {
    "size": 684258,
-   "sha256": "b2c3e63c379a0b5c7c6f8e01411616752f228c07141f525edaedea4f2e5f799d"
+   "sha256": "b2c3e63c379a0b5c7c6f8e01411616752f228c07141f525edaedea4f2e5f799d",
+   "release": "materials__2.1.4__medical_data.csv.b2c3e63c"
   },
   "materials/2.1.5/健康咨询客户数据集.csv": {
    "size": 149039,
-   "sha256": "c9efeb02a7aca45f1d17e99c4fbf72d2dc475bfef32b0a86083480a95e1e99d3"
+   "sha256": "c9efeb02a7aca45f1d17e99c4fbf72d2dc475bfef32b0a86083480a95e1e99d3",
+   "release": "materials__2.1.5___________.csv.c9efeb02"
   },
   "materials/2.2.1/finance数据集.csv": {
    "size": 7777795,
-   "sha256": "12aad75e1e14015d97b7b182f29ad7dde37190b56ff87a5f23b21b2912831cd3"
+   "sha256": "12aad75e1e14015d97b7b182f29ad7dde37190b56ff87a5f23b21b2912831cd3",
+   "release": "materials__2.2.1__finance___.csv.12aad75e"
   },
   "materials/2.2.2/auto-mpg.csv": {
    "size": 18131,
-   "sha256": "09a282cf12c7ab4ffb517b496b0dd1a8bac6e95977178cc7832c32044c32c3f6"
+   "sha256": "09a282cf12c7ab4ffb517b496b0dd1a8bac6e95977178cc7832c32044c32c3f6",
+   "release": "materials__2.2.2__auto-mpg.csv.09a282cf"
   },
   "materials/2.2.3/fitness analysis.csv": {
    "size": 166379,
-   "sha256": "82427ce1064ecb1777e371b122ff15a16c941a66ecc534fb4e9a9f6cce16dff4"
+   "sha256": "82427ce1064ecb1777e371b122ff15a16c941a66ecc534fb4e9a9f6cce16dff4",
+   "release": "materials__2.2.3__fitness_analysis.csv.82427ce1"
   },
   "materials/2.2.4/大学生低碳生活行为的影响因素数据集.xlsx": {
    "size": 57588,
-   "sha256": "c299518811916b0b80ffb90604417da59550bbf299d9309b740920ec3e2ebfac"
+   "sha256": "c299518811916b0b80ffb90604417da59550bbf299d9309b740920ec3e2ebfac",
+   "release": "materials__2.2.4___________________.xlsx.c2995188"
   },
   "materials/2.2.5/fitness analysis.csv": {
    "size": 149669,
-   "sha256": "d1b18b5115bc4ef833b6cc00c4bda1bf5223c65c1ec5f3ace0cc8900e00e28e3"
+   "sha256": "d1b18b5115bc4ef833b6cc00c4bda1bf5223c65c1ec5f3ace0cc8900e00e28e3",
+   "release": "materials__2.2.5__fitness_analysis.csv.d1b18b51"
   },
   "materials/3.2.1/img_test.jpg": {
    "size": 150351,
-   "sha256": "d39697e9ee9f37371e13f50c33e6677275fe28e11839173d37ac98cf432d83d1"
+   "sha256": "d39697e9ee9f37371e13f50c33e6677275fe28e11839173d37ac98cf432d83d1",
+   "release": "materials__3.2.1__img_test.jpg.d39697e9"
   },
   "materials/3.2.1/labels.txt": {
    "size": 10472,
-   "sha256": "1f386e0d1cb6e28b9c2dac651c3dea6801e98ad1b41a14ce6bb1a093d72069f5"
+   "sha256": "1f386e0d1cb6e28b9c2dac651c3dea6801e98ad1b41a14ce6bb1a093d72069f5",
+   "release": "materials__3.2.1__labels.txt.1f386e0d"
   },
   "materials/3.2.1/resnet.onnx": {
    "size": 102583340,
-   "sha256": "af16a04a6ec48ac494065d4439fe9dea590d337b9ca6dc328160ccf04a217b9c"
+   "sha256": "af16a04a6ec48ac494065d4439fe9dea590d337b9ca6dc328160ccf04a217b9c",
+   "release": "materials__3.2.1__resnet.onnx.af16a04a"
   },
   "materials/3.2.2/img_test.png": {
    "size": 16753,
-   "sha256": "85dbd75a5b0c81491ddeae785cd208f4084b608bcd8b27deca87e3e6be473606"
+   "sha256": "85dbd75a5b0c81491ddeae785cd208f4084b608bcd8b27deca87e3e6be473606",
+   "release": "materials__3.2.2__img_test.png.85dbd75a"
   },
   "materials/3.2.2/mnist.onnx": {
    "size": 26143,
-   "sha256": "5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd"
+   "sha256": "5c688690f8bacf667d4c2074af5ad0646ca328d7ab03eccf944a65b320171bdd",
+   "release": "materials__3.2.2__mnist.onnx.5c688690"
   },
   "materials/3.2.3/emotion-ferplus.onnx": {
    "size": 35040571,
-   "sha256": "a2a2ba6a335a3b29c21acb6272f962bd3d47f84952aaffa03b60986e04efa61c"
+   "sha256": "a2a2ba6a335a3b29c21acb6272f962bd3d47f84952aaffa03b60986e04efa61c",
+   "release": "materials__3.2.3__emotion-ferplus.onnx.a2a2ba6a"
   },
   "materials/3.2.3/img_test.png": {
    "size": 17697,
-   "sha256": "7e688ab62e96522f26d84cc0178621794c5f2f705e6a323ded11f3f668a6e124"
+   "sha256": "7e688ab62e96522f26d84cc0178621794c5f2f705e6a323ded11f3f668a6e124",
+   "release": "materials__3.2.3__img_test.png.7e688ab6"
   },
   "materials/3.2.4/flower_test.png": {
    "size": 100699,
-   "sha256": "0fa1f4d5aad2121e4f4bc74a7f38d290f3094eeb1082d4daae1daa65b4b0cdf5"
+   "sha256": "0fa1f4d5aad2121e4f4bc74a7f38d290f3094eeb1082d4daae1daa65b4b0cdf5",
+   "release": "materials__3.2.4__flower_test.png.0fa1f4d5"
   },
   "materials/3.2.4/flower-detection.onnx": {
    "size": 102583340,
-   "sha256": "af16a04a6ec48ac494065d4439fe9dea590d337b9ca6dc328160ccf04a217b9c"
+   "sha256": "af16a04a6ec48ac494065d4439fe9dea590d337b9ca6dc328160ccf04a217b9c",
+   "release": "materials__3.2.4__flower-detection.onnx.af16a04a"
   },
   "materials/3.2.4/labels.txt": {
    "size": 10472,
-   "sha256": "1f386e0d1cb6e28b9c2dac651c3dea6801e98ad1b41a14ce6bb1a093d72069f5"
+   "sha256": "1f386e0d1cb6e28b9c2dac651c3dea6801e98ad1b41a14ce6bb1a093d72069f5",
+   "release": "materials__3.2.4__labels.txt.1f386e0d"
   },
   "materials/3.2.5/imgs/1.jpg": {
    "size": 49124,
-   "sha256": "929d79fd5ac4dea69fd5bc4bd5dab0199f19d06fa84e5649b69c3d5c481c52c9"
+   "sha256": "929d79fd5ac4dea69fd5bc4bd5dab0199f19d06fa84e5649b69c3d5c481c52c9",
+   "release": "materials__3.2.5__imgs__1.jpg.929d79fd"
   },
   "materials/3.2.5/version-RFB-320.onnx": {
    "size": 1270727,
-   "sha256": "34cd7e60aeff28744c657de7a3dc64e872d506741de66987f3426f2b79f88017"
+   "sha256": "34cd7e60aeff28744c657de7a3dc64e872d506741de66987f3426f2b79f88017",
+   "release": "materials__3.2.5__version-RFB-320.onnx.34cd7e60"
   },
   "materials/3.2.5/vision/utils/box_utils_numpy.py": {
    "size": 4509,
-   "sha256": "2b23965cd99e9e462e5ce3d52a86e816c17006514edba7ade11fb29688247aab"
+   "sha256": "2b23965cd99e9e462e5ce3d52a86e816c17006514edba7ade11fb29688247aab",
+   "release": "materials__3.2.5__vision__utils__box_utils_numpy.py.2b23965c"
   },
   "materials/3.2.5/voc-model-labels.txt": {
    "size": 15,
-   "sha256": "42f22f006e845cedefcbbbc76399d00a83a27831cb17a7b3fafcb9c60c814cd6"
+   "sha256": "42f22f006e845cedefcbbbc76399d00a83a27831cb17a7b3fafcb9c60c814cd6",
+   "release": "materials__3.2.5__voc-model-labels.txt.42f22f00"
   },
   "ort/ort-wasm-simd-threaded.mjs": {
    "size": 24738,
-   "sha256": "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3"
+   "sha256": "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3",
+   "release": "ort__ort-wasm-simd-threaded.mjs.30ed0b5c"
   },
   "ort/ort-wasm-simd-threaded.wasm": {
    "size": 14848852,
-   "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+   "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
+   "release": "ort__ort-wasm-simd-threaded.wasm.4b884c20"
   },
   "ort/ort.wasm.bundle.min.mjs": {
    "size": 77024,
-   "sha256": "51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd"
+   "sha256": "51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd",
+   "release": "ort__ort.wasm.bundle.min.mjs.51bd7168"
   },
   "pyodide/contourpy-1.3.3-cp314-cp314-pyemscripten_2026_0_wasm32.whl": {
    "size": 118874,
-   "sha256": "0ac15ebf9f820d2d1c3526388aa2818b631cb6c4aae1682efd6b4cc12c1f302c"
+   "sha256": "0ac15ebf9f820d2d1c3526388aa2818b631cb6c4aae1682efd6b4cc12c1f302c",
+   "release": "pyodide__contourpy-1.3.3-cp314-cp314-pyemscripten_2026_0_wasm32.whl.0ac15ebf"
   },
   "pyodide/cycler-0.12.1-py3-none-any.whl": {
    "size": 8321,
-   "sha256": "8ee450085f15b47f78b034d60059af6a3649e98fa5dde073363437742cc0b4ea"
+   "sha256": "8ee450085f15b47f78b034d60059af6a3649e98fa5dde073363437742cc0b4ea",
+   "release": "pyodide__cycler-0.12.1-py3-none-any.whl.8ee45008"
   },
   "pyodide/fonttools-4.62.1-py3-none-any.whl": {
    "size": 1152647,
-   "sha256": "0d1516e073fd0a8d8e6d9af46417b6a26209a42518024a18f7085e72d2599605"
+   "sha256": "0d1516e073fd0a8d8e6d9af46417b6a26209a42518024a18f7085e72d2599605",
+   "release": "pyodide__fonttools-4.62.1-py3-none-any.whl.0d1516e0"
   },
   "pyodide/joblib-1.5.3-py3-none-any.whl": {
    "size": 180317,
-   "sha256": "fb2860ff70d0b6b43a3df5e3ce52d3a938ad2fcacd80a3f2f3f37e930843e607"
+   "sha256": "fb2860ff70d0b6b43a3df5e3ce52d3a938ad2fcacd80a3f2f3f37e930843e607",
+   "release": "pyodide__joblib-1.5.3-py3-none-any.whl.fb2860ff"
   },
   "pyodide/kiwisolver-1.5.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl": {
    "size": 36616,
-   "sha256": "47781998156721147c128a3c74547d5703e0e3cc454d8203e629339368308a93"
+   "sha256": "47781998156721147c128a3c74547d5703e0e3cc454d8203e629339368308a93",
+   "release": "pyodide__kiwisolver-1.5.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl.47781998"
   },
   "pyodide/matplotlib-3.10.8-cp314-cp314-pyemscripten_2026_0_wasm32.whl": {
    "size": 6982033,
-   "sha256": "722857932f8f62eac64f8439af15c94d427f9fb945f9590cd242805c983d2d54"
+   "sha256": "722857932f8f62eac64f8439af15c94d427f9fb945f9590cd242805c983d2d54",
+   "release": "pyodide__matplotlib-3.10.8-cp314-cp314-pyemscripten_2026_0_wasm32.whl.72285793"
   },
   "pyodide/numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl": {
    "size": 2960568,
-   "sha256": "a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf"
+   "sha256": "a292c1f5d7d8a2208cd5e94fc467604c131cabcd2fc14fed6eefde121e7fabdf",
+   "release": "pyodide__numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl.a292c1f5"
   },
   "pyodide/opencv_python-4.11.0.86-cp314-cp314-pyemscripten_2026_0_wasm32.whl": {
    "size": 10675764,
-   "sha256": "469a8ba6758ec4e0bce12436da977a1db3a953e320927c3f55ca6233a5d20acf"
+   "sha256": "469a8ba6758ec4e0bce12436da977a1db3a953e320927c3f55ca6233a5d20acf",
+   "release": "pyodide__opencv_python-4.11.0.86-cp314-cp314-pyemscripten_2026_0_wasm32.whl.469a8ba6"
   },
   "pyodide/packaging-26.1-py3-none-any.whl": {
    "size": 95852,
-   "sha256": "565acbbea54da30348b6d68b6a54373e6f777987db9f1db6966b4b3a5060d303"
+   "sha256": "565acbbea54da30348b6d68b6a54373e6f777987db9f1db6966b4b3a5060d303",
+   "release": "pyodide__packaging-26.1-py3-none-any.whl.565acbbe"
   },
   "pyodide/pandas-3.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl": {
    "size": 4177749,
-   "sha256": "45ff57772cc2f366a8582c7d3097cc4e6676342ecd5a3c08184a43462d5a02ae"
+   "sha256": "45ff57772cc2f366a8582c7d3097cc4e6676342ecd5a3c08184a43462d5a02ae",
+   "release": "pyodide__pandas-3.0.2-cp314-cp314-pyemscripten_2026_0_wasm32.whl.45ff5777"
   },
   "pyodide/pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl": {
    "size": 1037806,
-   "sha256": "e29838b7a756e4ee0f27a9cfa9a387ee0dfa2e9dd44be2dd595130b9f9d93ac3"
+   "sha256": "e29838b7a756e4ee0f27a9cfa9a387ee0dfa2e9dd44be2dd595130b9f9d93ac3",
+   "release": "pyodide__pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl.e29838b7"
   },
   "pyodide/pyodide-lock.json": {
    "size": 119077,
-   "sha256": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010"
+   "sha256": "5dc2fc119108bc148c7457dc86e7675b5c87e1cafd420b9c34c1eaef7b36c010",
+   "release": "pyodide__pyodide-lock.json.5dc2fc11"
   },
   "pyodide/pyodide.asm.mjs": {
    "size": 1250259,
-   "sha256": "22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972"
+   "sha256": "22514b8be6980e28a02c8b1d6387ce8dfe666fc4edf8d547cff5dce29ff4d972",
+   "release": "pyodide__pyodide.asm.mjs.22514b8b"
   },
   "pyodide/pyodide.asm.wasm": {
    "size": 9597892,
-   "sha256": "e14d49ceca9b4a0e274ea918f3a898de2d3880b6e5573a6cfe1a2267ecc70329"
+   "sha256": "e14d49ceca9b4a0e274ea918f3a898de2d3880b6e5573a6cfe1a2267ecc70329",
+   "release": "pyodide__pyodide.asm.wasm.e14d49ce"
   },
   "pyodide/pyodide.mjs": {
    "size": 17758,
-   "sha256": "1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70"
+   "sha256": "1bb8cc14f9405aaa7cd4e00c12edd0a8539de9cc026618d6ee5a9663f367dc70",
+   "release": "pyodide__pyodide.mjs.1bb8cc14"
   },
   "pyodide/pyparsing-3.3.2-py3-none-any.whl": {
    "size": 122781,
-   "sha256": "f0dd8225b5f8e945980b400bd465b4b90cb0498a2eede0d9dbea98372f6110c5"
+   "sha256": "f0dd8225b5f8e945980b400bd465b4b90cb0498a2eede0d9dbea98372f6110c5",
+   "release": "pyodide__pyparsing-3.3.2-py3-none-any.whl.f0dd8225"
   },
   "pyodide/python_dateutil-2.9.0.post0-py2.py3-none-any.whl": {
    "size": 229892,
-   "sha256": "9b13365edf9c188f570baf9c540bbb3029ada2a2dacb9694b3659941693ee9e5"
+   "sha256": "9b13365edf9c188f570baf9c540bbb3029ada2a2dacb9694b3659941693ee9e5",
+   "release": "pyodide__python_dateutil-2.9.0.post0-py2.py3-none-any.whl.9b13365e"
   },
   "pyodide/python_stdlib.zip": {
    "size": 2545550,
-   "sha256": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28"
+   "sha256": "2bd3394a145bfbbe5bbc9d9d6ab9136abbb986c6fef6c142b3a2962227aa5c28",
+   "release": "pyodide__python_stdlib.zip.2bd3394a"
   },
   "pyodide/pytz-2026.1.post1-py2.py3-none-any.whl": {
    "size": 510489,
-   "sha256": "b8249d6450146e0b61e6d710dc02ebb35a904796c4c2f97fe87d4ac5872db36a"
+   "sha256": "b8249d6450146e0b61e6d710dc02ebb35a904796c4c2f97fe87d4ac5872db36a",
+   "release": "pyodide__pytz-2026.1.post1-py2.py3-none-any.whl.b8249d64"
   },
   "pyodide/scikit_learn-1.8.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl": {
    "size": 4449204,
-   "sha256": "432f560f54c5283d13e9d7c11dddc8bdf2f15aec326cc1d7314f600786154181"
+   "sha256": "432f560f54c5283d13e9d7c11dddc8bdf2f15aec326cc1d7314f600786154181",
+   "release": "pyodide__scikit_learn-1.8.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl.432f560f"
   },
   "pyodide/scipy-1.18.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl": {
    "size": 14029750,
-   "sha256": "17ee329a957863516d1bb6a6aaa0c60576fac027e9cd3d43de27f58b5b599b50"
+   "sha256": "17ee329a957863516d1bb6a6aaa0c60576fac027e9cd3d43de27f58b5b599b50",
+   "release": "pyodide__scipy-1.18.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl.17ee329a"
   },
   "pyodide/setuptools-82.0.1-py3-none-any.whl": {
    "size": 756856,
-   "sha256": "f411555185daefde67e99bec050782a5390ea62270ac6cddc2dab7bea70e53b1"
+   "sha256": "f411555185daefde67e99bec050782a5390ea62270ac6cddc2dab7bea70e53b1",
+   "release": "pyodide__setuptools-82.0.1-py3-none-any.whl.f4115551"
   },
   "pyodide/six-1.17.0-py2.py3-none-any.whl": {
    "size": 11050,
-   "sha256": "228c50f73aa7addf2c2ccf2979c256802a59ab69cad8152b31b9443cc8140f42"
+   "sha256": "228c50f73aa7addf2c2ccf2979c256802a59ab69cad8152b31b9443cc8140f42",
+   "release": "pyodide__six-1.17.0-py2.py3-none-any.whl.228c50f7"
   },
   "pyodide/threadpoolctl-3.6.0-py3-none-any.whl": {
    "size": 18638,
-   "sha256": "3521783ffb6bf212e03fb67ec1955af206d6ba7ea09ac21f200875077bbbe7c2"
+   "sha256": "3521783ffb6bf212e03fb67ec1955af206d6ba7ea09ac21f200875077bbbe7c2",
+   "release": "pyodide__threadpoolctl-3.6.0-py3-none-any.whl.3521783f"
   },
   "pyodide/xgboost-2.1.4-py3-none-pyemscripten_2026_0_wasm32.whl": {
    "size": 704281,
-   "sha256": "17755190dc2ad732878a98c3d7b1817fb62fabdc29d484db55b6a2fae7292848"
+   "sha256": "17755190dc2ad732878a98c3d7b1817fb62fabdc29d484db55b6a2fae7292848",
+   "release": "pyodide__xgboost-2.1.4-py3-none-pyemscripten_2026_0_wasm32.whl.17755190"
   },
   "pypi/et_xmlfile-1.1.0-py3-none-any.whl": {
    "size": 4688,
-   "sha256": "a2ba85d1d6a74ef63837eed693bcb89c3f752169b0e3e7ae5b16ca5e1b3deada"
+   "sha256": "a2ba85d1d6a74ef63837eed693bcb89c3f752169b0e3e7ae5b16ca5e1b3deada",
+   "release": "pypi__et_xmlfile-1.1.0-py3-none-any.whl.a2ba85d1"
   },
   "pypi/imbalanced_learn-0.14.2-py3-none-any.whl": {
    "size": 236073,
-   "sha256": "f9b81c47231aa1e3a71a1e4b3cc85b42e3b14f85e3a36922f3323c4da23605ef"
+   "sha256": "f9b81c47231aa1e3a71a1e4b3cc85b42e3b14f85e3a36922f3323c4da23605ef",
+   "release": "pypi__imbalanced_learn-0.14.2-py3-none-any.whl.f9b81c47"
   },
   "pypi/openpyxl-3.1.5-py2.py3-none-any.whl": {
    "size": 250910,
-   "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2"
+   "sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+   "release": "pypi__openpyxl-3.1.5-py2.py3-none-any.whl.5282c12b"
   },
   "pypi/seaborn-0.13.2-py3-none-any.whl": {
    "size": 294914,
-   "sha256": "636f8336facf092165e27924f223d3c62ca560b1f2bb5dff7ab7fad265361987"
+   "sha256": "636f8336facf092165e27924f223d3c62ca560b1f2bb5dff7ab7fad265361987",
+   "release": "pypi__seaborn-0.13.2-py3-none-any.whl.636f8336"
   },
   "pypi/sklearn_compat-0.1.6-py3-none-any.whl": {
    "size": 22868,
-   "sha256": "b555db6c09d21eb50ee4a767dc08478a865f33f0e42b3ff8fc33f33c616bd7c1"
+   "sha256": "b555db6c09d21eb50ee4a767dc08478a865f33f0e42b3ff8fc33f33c616bd7c1",
+   "release": "pypi__sklearn_compat-0.1.6-py3-none-any.whl.b555db6c"
   }
  },
  "pure": {

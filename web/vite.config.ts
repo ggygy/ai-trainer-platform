@@ -16,7 +16,8 @@ import tailwindcss from "@tailwindcss/vite";
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url)).replaceAll("\\", "/");
 const src = here("../src");
 const stub = (m: string) => here(`./src/lib/tauri/${m}.ts`); // 各 Tauri 模块的空实现
-const base = process.env.BASE_PATH || "/";
+// 部署在子路径时形如 /repo/；写成 /repo 也补上结尾的斜杠（Vite 会自己补，但下面挂资源目录用的前缀要和它一致）
+const base = (process.env.BASE_PATH || "/").replace(/\/?$/, "/");
 const outDir = here("../dist-web");
 
 const MIME: Record<string, string> = {

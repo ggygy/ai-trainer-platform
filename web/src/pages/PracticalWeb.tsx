@@ -1,6 +1,6 @@
 // 网页版的实操题页：题目要求 + 作答 + 答案核对，桌面应用实操页里的核对卡片原样复用。
-// 代码题先不在浏览器里运行：在自己的 Jupyter 里做完，把 .ipynb / 导出的 HTML 交进来逐空核对。
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+// 代码题在「代码作答」里直接填空、运行（浏览器里的 Python 运行时）；在自己的 Jupyter 里做完的，也可以把 .ipynb / 导出的 HTML 交进来核对。
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, CircleCheck, Timer } from "lucide-react";
 import { Badge, Btn, Card, CardHead, Ghost } from "@app/components/ui";
 import ShortAnswerCheck, { AnswerPrompt } from "@app/components/practical/ShortAnswerCheck";
@@ -9,8 +9,8 @@ import NotebookImportCheck from "@app/components/practical/NotebookImportCheck";
 import { DatasetCard } from "@app/components/practical/DatasetTable";
 import { QUESTION_GROUPS, practicalTasks, taskSteps } from "@app/data/content";
 import { practicalRef } from "@app/lib/answers";
-import { codeSpec } from "@app/lib/practical/specs";
 import { useStore } from "@app/lib/store";
+import NotebookRunner from "../components/notebook/NotebookRunner";
 
 type Props = {
   groupId: string;
@@ -167,10 +167,10 @@ export default function PracticalWeb({ groupId, idx, showRef = false, onSwitch }
           <ShortAnswerCheck key={`short-${qKey}`} qKey={qKey} qid={qid} draft={answer} />
         </div>
 
-        {/* 右列：导入核对、代码模板、填空、数据集与参考答案 */}
+        {/* 右列：代码作答与核对、填空、数据集与参考答案。不是对应题型的组件自己不渲染 */}
         <div ref={rightRef} className="flex flex-col gap-3.5 flex-1 min-w-0 lg:overflow-y-auto lg:pb-1">
+          <NotebookRunner key={`run-${qKey}`} qKey={qKey} qid={qid} />
           <NotebookImportCheck key={`code-${qKey}`} qKey={qKey} qid={qid} />
-          <TemplateCard qid={qid} />
           <OutlineFill key={`fill-${qKey}`} qKey={qKey} qid={qid} />
           <DatasetCard qid={qid} />
           <Card>
@@ -203,75 +203,6 @@ export default function PracticalWeb({ groupId, idx, showRef = false, onSwitch }
         </Ghost>
       </div>
     </div>
-  );
-}
-
-/** 代码题模板（只读）：下划线空位高亮，悬停看它属于哪个计分单元；行号对应核对结果里的「第 N 格第 M 行」 */
-function TemplateCard({ qid }: { qid: string }) {
-  const got = codeSpec(qid);
-  const [open, setOpen] = useState(false);
-  if (!got) return null;
-  const { spec } = got;
-  const scored = spec.units.filter((u) => u.score !== null);
-  const max = scored.length ? scored.reduce((n, u) => n + (u.score ?? 0), 0) : null;
-  const unitOf = new Map(spec.units.flatMap((u) => u.blanks.map((b) => [b, u.label] as const)));
-  const lines = (cell: number) =>
-    spec.cells[cell]
-      .replace(/\r\n?/g, "\n")
-      .split("\n")
-      .map((text, line) => {
-        const parts: ReactNode[] = [];
-        let at = 0;
-        for (const b of spec.blanks) {
-          if (b.cell !== cell || b.line !== line) continue;
-          if (b.start > at) parts.push(text.slice(at, b.start));
-          parts.push(
-            <span key={b.id} title={unitOf.get(b.id)} className="rounded-sm bg-accent-soft text-accent">
-              {text.slice(b.start, b.end)}
-            </span>,
-          );
-          at = b.end;
-        }
-        if (at < text.length) parts.push(text.slice(at));
-        return parts;
-      });
-
-  return (
-    <Card>
-      <CardHead
-        title="代码模板"
-        right={
-          <Badge tone="muted">
-            {spec.blanks.length} 个空{max !== null ? ` · 可作答 ${max} 分` : ""}
-          </Badge>
-        }
-      />
-      <div className="text-[11px] text-ink3 leading-relaxed mb-2">
-        官方考卷的单元格原文，高亮的下划线就是要填的空（悬停可看它属于哪个计分单元）。
-        {max === null ? "这道题的模板没有逐空标分值。" : spec.fixedScore > 0 ? `模板已给的代码另含 ${spec.fixedScore} 分。` : ""}
-      </div>
-      <button onClick={() => setOpen((v) => !v)} className="text-xs text-accent hover:underline text-left">
-        {open ? "▾ 收起模板" : "▸ 展开模板"}
-      </button>
-      {open && (
-        <div className="mt-2 flex flex-col gap-2">
-          {spec.cells.map((_, cell) => (
-            <div key={cell} className="rounded-lg bg-surface2 overflow-x-auto">
-              <div className="sticky left-0 px-3 pt-2 text-[10px] text-ink3">第 {cell + 1} 格</div>
-              <pre className="px-3 pb-2 font-mono text-[11px] leading-relaxed text-ink2 selectable">
-                {lines(cell).map((parts, li) => (
-                  <Fragment key={li}>
-                    <span className="inline-block w-6 text-right pr-2 text-ink3 select-none">{li + 1}</span>
-                    {parts}
-                    {"\n"}
-                  </Fragment>
-                ))}
-              </pre>
-            </div>
-          ))}
-        </div>
-      )}
-    </Card>
   );
 }
 

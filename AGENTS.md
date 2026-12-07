@@ -7,8 +7,8 @@
 人工智能训练师（三级）职业技能考试的学习 + 模拟考试桌面应用，Tauri 2 形态。
 核心特色：官方真实题库（理论 900 题 + 官方模拟卷 190 题含官方答案 + 实操 40 题）、
 实操参考答案对照、Python 依赖环境检测/安装辅助、应用内 Jupyter Notebook 运行实操题。
-另有纯网页版（`web/`，手机 H5 与电脑浏览器都能用）：不带任何本地依赖，复用同一套页面、数据与 store；
-桌面应用原样保留，两者是同一个 npm 包的两个构建目标。
+另有纯网页版（`web/`，手机 H5 与电脑浏览器都能用）：不带任何本地依赖，复用同一套页面、数据与 store，
+代码题可以直接在浏览器里运行 Python 并核对输出；桌面应用原样保留，两者是同一个 npm 包的两个构建目标。
 
 ## 常用命令
 
@@ -25,6 +25,9 @@ npm run dev:web        # 纯网页版 dev（vite，端口 5173；手机在同一
 npm run build:web      # 网页版类型检查 + 生产构建 → dist-web/（部署在子路径时 BASE_PATH=/repo/ npm run build:web）
 npm run preview:web    # 预览 dist-web（端口 4173）
 npm run test:web       # 网页版 E2E（电脑 1440×900，8 场景，需 dev:web 已在 5173 运行）；npm run test:web -- --mobile 跑手机 390×844 的 5 个场景
+                       #   只测界面与静态核对：资源请求全部拦截，不需要资源目录
+npm run test:runtime   # 网页版浏览器运行时 E2E：20 道代码题填入参考答案、在浏览器里跑完并核对（71 项），再走正式界面的填空 / 运行 / 报错定位
+                       #   需要 dev:web 已运行 + 本地资源目录（node scripts/web-assets.mjs sync，见脚本头部；约 340MB，不进仓库）；-- --cold 每题用空缓存
 cd src-tauri && cargo check   # Rust 侧类型检查
 ```
 
@@ -45,19 +48,21 @@ src/
     lessons.json         # 21 篇章节讲义（每章 2500+ 字：本章定位/逐细目点讲解/易考点/对比记忆，均为提炼编写非官方原文；细目点清单用官方原文渲染）
     practicalNotebooks.json # 实操核对规格（scripts/practical/ 生成后入库）：20 道代码题的模板单元格、所需包与素材
     practicalBlanks.json  # 每个空的参考写法与等价写法
-    practicalExpected.json# 参考答案的实跑输出 + 应生成的结果文件 + 运行核对项（取值即官方预期）
+    practicalExpected.json# 参考答案的实跑输出 + 应生成的结果文件 + 运行核对项（official = 参考答案原文写明的数值与口径；其余取参考代码的实跑值，模型指标的容差按实测的版本 / 平台出入放宽，依据在 tolNote）
     practicalPoints.json  # 简答评分要点：按答题卷栏目分组，带官方评分口径（答对 N 点即可 / 小数点后 N 位正确）
     practicalDocs.json    # 4.x 填空模板（每空的参考写法、识别关键词、区分词）与其余题的答题卷字段
     datasets/             # 3.1.x 的 Excel 数据集（列式 JSON，3.1.3 约 860KB）
   lib/
     api.ts               # Tauri invoke 封装；isTauri() 为 false 时全部走浏览器 mock；Store 数据模型类型
     store.ts             # zustand + persist 全局状态（localStorage "atp.store.v1"，信封格式）；写状态必须走 action；practice[key].check 与 practicalFills 存实操核对结果与填空
+                         # practicalCodeFills（代码作答器的填写内容）与 assetBases（资源根地址）只有网页版用，桌面版旧数据里没有，所以是可选字段
     backup.ts            # 学习数据的导出 / 导入（成绩报告页）：parseBackup 读文件、mergeBackup 并进现有数据（不清空）
     answers.ts           # 答案源合并：用户导入 > AI 参考（refAnswer，纯函数）
     questions.ts         # 按错题 key（j/s/m/oj/os/om+序号）反查题干/选项/答案/考点（答题回顾与错题展开共用）
     updater.ts           # 应用内更新封装（plugin-updater）：检查/下载进度/重启；APP_VERSION 取自 package.json
     text.ts              # 文本归一化（norm / plain），题库比对与实操核对共用
     notebook/            # 代码题核对：template 解析模板 → cloze 逐空提取 → compare 逐空比对 → grade 判分并与运行结果合并；import 读 .ipynb / 导出的 HTML；expected 运行核对项
+                         # runtime-prelude.py：执行模板代码前先跑的兼容垫片（桌面版 Jupyter 内核与网页版共用），必须可重复执行（每个补丁都有 _atp_patched 守卫）
     shortanswer/         # 简答 / 填空核对：keys 提取关键词、match 要点对照（要点名、数值、关键词、相似度、区分词）、score 按官方口径估分
     practical/specs.ts   # 实操核对规格数据的唯一入口（判分逻辑是纯函数，不 import JSON，规格由调用方传入）
     practical/records.ts # 核对结果在 store 里的类型（practice[qKey].check：short / fills / code 三种，可并存）
@@ -73,16 +78,38 @@ scripts/mock-full.mjs    # 全真模考完整回归（190 题全卷）
 scripts/grade-practical.ts      # 实操答案离线核对 CLI（--run 用应用环境实跑并核对输出）
 scripts/practical/              # 规格生成脚本（build-*.ts/py）、人工维护的覆盖项（*-overrides.json、expected-checks.json）、run-notebook.py、grade-fixtures.ts
 scripts/fixtures/               # 核对逻辑的夹具（来源与预期见其中 README.md）
+scripts/web-assets.mjs    # 网页版运行时的静态资源：建本地资源目录 .web-assets/（Pyodide、onnxruntime-web、纯 Python 包、各题素材与模型，约 340MB，不进仓库）
+                          #   并生成应用用的清单 web/src/data/web-assets.json；check 校验、manifest 只重生成清单。sync 要带 --materials <素材目录>
+scripts/web-assets-font.py # 画图用的中文字体：把思源黑体子集化成 1.6MB 的 web/public/assets/fonts/atp-sans-sc.otf（已入库，平时不用重跑）
 scripts/tsconfig.json   # scripts/ 下 TS 的类型检查配置（npm run test:grade 会跑 tsc -p scripts）
 web/                     # 纯网页版（第二个构建目标，不带 Tauri 运行时）；对桌面应用只增不改
   vite.config.ts         # root=web/；别名 @app/* → src/*、@tauri-apps/* → web/src/lib/tauri/*（空实现）；产物在 dist-web/
   tsconfig.json          # 继承根配置，paths 只多 @app/*
-  src/App.tsx            # 外壳与路由：地址栏参数 = 页面状态（pushState / popstate），页面组件原样复用 src/pages
+  src/App.tsx            # 外壳与路由：地址栏参数 = 页面状态（pushState / popstate），页面组件原样复用 src/pages；?assets=地址1,地址2 直接指定资源根地址
   src/lib/route.ts       # Route 与 parseRoute / toSearch（参数含义同桌面深链，网页版另加 ?chapter=）
-  src/components/WebNav.tsx # 电脑端侧栏（没有环境助手与更新入口）+ 手机顶栏与底部 tab
-  src/pages/PracticalWeb.tsx # 实操作答页：题目要求 + 简答 + 核对卡片 + 代码模板（只读）+ 上/下一题
+  src/components/WebNav.tsx # 电脑端侧栏（没有环境助手与更新入口）+ 手机顶栏与底部 tab；两处都有「运行资源地址」设置入口
+  src/components/AssetSettings.tsx # 运行资源地址设置弹窗（填自己的资源目录、看缓存占用、清缓存）
+  src/pages/PracticalWeb.tsx # 实操作答页：题目要求 + 简答 + 代码作答器 + 核对卡片 + 填空 + 数据集 + 参考答案 + 上/下一题
   src/lib/tauri/         # Tauri 各模块在网页里的空实现（isTauri() 恒为 false，正常走不到）
+  src/lib/useMediaQuery.ts   # useIsMobile()：（max-width: 1023.98px），与样式里的 lg: 断点一致
+  src/lib/notebook-export.ts # 作答器的纯函数：运行结果 → 核对输入、导出 .ipynb（nbformat 4.4）、下载文件、数据行数
+  src/components/notebook/   # 代码作答器（只网页版用）
+    NotebookRunner.tsx   #   填空 / 检查答案 / 从头运行 / 停止 / 重启内核 / 导出；填写内容落 practicalCodeFills，核对结果落 practice[key].check.code（source = "runner"）
+    ClozeCode.tsx        #   单元格源码：官方模板只读，下划线处是内联输入框（Tab / 回车在空位间跳）；下划线颜色 = 逐空结论，报错行高亮
+    CellOutput.tsx       #   输出区：运行中 / 标准输出 / 图 / 标准错误 / 报错与回溯 / 「内容已过时」
+  src/lib/runtime/      # 浏览器 Python 运行时
+    protocol.ts         #   页面 ↔ Python 线程 ↔ 推理线程的消息类型，以及单元格跑完的结果（CellRun，与导入 .ipynb 的结构对齐）
+    client.ts            #   页面侧入口（模块级单例 NotebookRuntime）：管理 Python 线程的启停，把进度汇总成状态；useRuntime() 订阅
+    py-worker.ts         #   Python 线程：装 fetch 替身 → 加载 Pyodide → 按题装包、写素材、建模型会话 → 顺序执行单元格
+    ort-worker.ts        #   推理线程：onnxruntime-web（单线程 wasm）。Python 侧的 onnxruntime 是个垫片，查不到缓存就请这个线程算
+    python/              #   runner.py（单元格执行器：捕获输出与图、最后一个表达式的 repr）、onnxruntime.py（垫片）、support.py（解包 wheel、重置工作目录）
+    assets.ts            #   资源下载与缓存：Cache Storage → 多个来源轮试（自己的资源目录优先）→ 15 秒卡住检测、断点续传 → 核对大小与 sha256
+    packages.ts          #   每道题要装什么、要下载多少；资源根地址的规范化（parseBases / assetBases）
+    asset-cache.ts       #   Cache Storage 的键与清空（页面与两个线程共用）
+  src/data/web-assets.json # 资源清单（scripts/web-assets.mjs 生成后入库）：每个文件的大小与 sha256、纯 Python 包、每道题首次打开要下载的文件
+  dev/harness.html + src/dev/harness.ts # 调试页（不进构建产物）：不经过界面直接准备一道题、运行、核对，给 runtime-test 驱动
   scripts/ui-test.mjs    # 网页版 E2E（电脑 / --mobile），夹具与桌面版共用 scripts/fixtures/
+  scripts/runtime-test.mjs # 浏览器运行时 E2E：调试页连跑 20 题 + 正式界面的填空 / 运行 / 报错定位；scripts/browser.mjs 是两个脚本共用的浏览器启动
 ```
 
 ## 架构决策记录（ADR）
@@ -129,6 +156,24 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
   指向 `web/src/lib/tauri/` 下的空实现；`isTauri()` 为 false 的分支就是网页版的分支。网页版自己的文件用 `@app/` 引用 `src/`。
 - **手机端文本输入字号 ≥16px**：iOS Safari / 微信内核聚焦小字号输入框会放大整个页面。`web/src/index.css` 里有一条
   小屏下的媒体查询统一兜底，不要再给输入框写 `!text-xs` 之类去覆盖它。
+- **浏览器运行时是单例、内核状态靠「前 prefix 格」追踪**（`NotebookRunner`）：换题不换 Python 线程（已加载的库留着复用），
+  所以只有当前题已经就绪时才保留内核状态；`prepare` 真正执行（首次、被停掉后重试、切题回来）一定会重置内核，
+  之前的输出要标成过时。`runtime.run(cells, 0, k)` 的 from = 0 才会恢复干净的素材目录并清空变量——中途接续着跑时别传 0。
+  运行环境被停掉或出错后（phase 变 idle / error）同样要作废之前的输出。
+- **资源来源的优先级不能交给探测**：自己的资源目录（或用户填的地址）永远排在公开镜像前面，启动时的探测只用来给同级的几个
+  镜像排先后、以及把完全连不上的来源往后放。探测结果并不准（页面正忙时本站地址会被量得很慢，浏览器缓存里的响应只要 1 毫秒），
+  按它排会让本来几毫秒就能拿到的文件改从境外 CDN 慢慢下。改 `assets.ts` 的排序逻辑后用 `npm run test:runtime -- --cold` 复验。
+- **纯 Python 包要解包，不能 zipimport**：Pyodide 发行版里没有的包（openpyxl、imbalanced-learn 等）由 `python/support.py` 解到
+  sys.path 上的目录里再导入（imbalanced-learn 会 `open(包目录/VERSION.txt)`，zip 导入会报 NotADirectoryError）；没有依赖解析，
+  依赖要在 `scripts/web-assets.mjs` 的 PURE 里一起列上。
+- **ONNX 走异步桥**：Python 侧的 `onnxruntime` 是垫片，`run()` 按输入的 sha256 查缓存，未命中就抛 `_NeedInference`，由推理线程
+  （ort-worker）算完放进缓存，再把该单元格从头重放——所以单元格代码必须是可重放的（参考代码都是）。缓存用的 Map 只能 `.clear()`，
+  不能换成新对象（垫片持有它的引用）。
+- **模块线程的坑**：脚本语法错误不会回包、只触发 `error` 事件，每个 worker 都必须挂 `onerror` 并把未完成的请求全部 reject；
+  开发模式下线程脚本会引 `/@vite/client`，测试里不能屏蔽它；`configureServer` 钩子不能有返回值（返回了就变成 post 钩子）。
+  FS 删不掉当前工作目录（EBUSY），要先 chdir 走。Pyodide 的 `plt.show()` 不关图，垫片里把它换成「显示后关闭」（Jupyter 的语义）。
+- **模型指标随库版本与平台变**：xgboost / 随机森林的 R²、MSE 在不同版本、浏览器与本地之间有小出入，所以核对项分「官方」
+  （参考答案原文写明的数值，`official: true`）与「参考实跑值」（容差按实测放宽，依据写在 `tolNote`），见 `practical/expected-checks.json`。
 - **应用内更新（ADR-0016）**：端点 `releases/latest/download/latest.json` 只命中非预发布 Release，
   快照上的清单不会推给用户；latest.json 由 build.yml 的 publish job 生成（版本号取 package.json）。
   Windows 上 `downloadAndInstall` 拉起安装器后进程退出、Promise 不 resolve，别在其后写关键逻辑。
@@ -152,3 +197,6 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
    核对项或实跑基线改了要重跑 `build-expected.ts`（它自带「每条核对项在基线上通过」的自检）。
 6. 动了共享页面（`src/pages/`、`src/components/`）或网页版（`web/`）：`npm run build:web` 通过；`npm run dev:web` 起服务后
    `npm run test:web` 与 `npm run test:web -- --mobile` 全过、无页面 JS 报错；同时第 1、3 项照常（桌面版不能被带坏）。
+7. 动了浏览器运行时（`web/src/lib/runtime/`、`web/src/components/notebook/`、`src/lib/notebook/runtime-prelude.py`、`scripts/web-assets*.mjs`）
+   或核对项数据：`npm run test:runtime` 全过（20 题、71 项核对，无 JS 报错）；资源清单算法改了还要 `node scripts/web-assets.mjs check`。
+   `runtime-prelude.py` 桌面版也在用，改完照常跑第 3 项与 `npm run test:grade -- --run`。

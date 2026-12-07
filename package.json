@@ -15,7 +15,8 @@
     "dev:web": "vite --config web/vite.config.ts",
     "build:web": "tsc -p web && vite build --config web/vite.config.ts",
     "preview:web": "vite preview --config web/vite.config.ts",
-    "test:web": "node web/scripts/ui-test.mjs"
+    "test:web": "node web/scripts/ui-test.mjs",
+    "test:runtime": "node web/scripts/runtime-test.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

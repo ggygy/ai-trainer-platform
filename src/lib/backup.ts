@@ -3,7 +3,7 @@
 import type { Store } from "./api";
 
 /** 导出文件里的学习数据部分：各版本导出的 JSON 都按这个结构认，缺的字段跳过 */
-export type Backup = Pick<Store, "practice" | "history" | "wrongBook" | "answerKey" | "theoryDone" | "mastered" | "practicalAnswers" | "practicalFills">;
+export type Backup = Pick<Store, "practice" | "history" | "wrongBook" | "answerKey" | "theoryDone" | "mastered" | "practicalAnswers" | "practicalFills" | "practicalCodeFills">;
 
 export function buildBackup(s: Store): Backup {
   return {
@@ -15,7 +15,19 @@ export function buildBackup(s: Store): Backup {
     mastered: s.mastered,
     practicalAnswers: s.practicalAnswers,
     practicalFills: s.practicalFills,
+    // 网页版代码题作答器里填的内容：有才带上，桌面版的导出保持原样
+    ...(s.practicalCodeFills && Object.keys(s.practicalCodeFills).length ? { practicalCodeFills: s.practicalCodeFills } : {}),
   };
+}
+
+/** 「题号 → 字符串数组」这类表的读取：结构不对的条目跳过，数组里的值一律转成字符串 */
+function readFillMap(raw: unknown): Record<string, string[]> | undefined {
+  if (!isRecord(raw)) return undefined;
+  return Object.fromEntries(
+    Object.entries(raw)
+      .filter(([, v]) => Array.isArray(v))
+      .map(([k, v]) => [k, (v as unknown[]).map((x) => String(x ?? ""))]),
+  );
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -37,12 +49,10 @@ export function parseBackup(text: string): { ok: true; data: Partial<Backup> } |
   if (isRecord(raw.theoryDone)) out.theoryDone = raw.theoryDone as Backup["theoryDone"];
   if (isRecord(raw.mastered)) out.mastered = raw.mastered as Backup["mastered"];
   if (isRecord(raw.practicalAnswers)) out.practicalAnswers = raw.practicalAnswers as Backup["practicalAnswers"];
-  if (isRecord(raw.practicalFills)) {
-    out.practicalFills = Object.fromEntries(
-      Object.entries(raw.practicalFills)
-        .filter(([, v]) => Array.isArray(v))
-        .map(([k, v]) => [k, (v as unknown[]).map((x) => String(x ?? ""))]),
-    );
+  for (const key of ["practicalFills", "practicalCodeFills"] as const) {
+    const table = readFillMap(raw[key]);
+    // 字段不存在就不要占位，否则「一个可导入的字段都没有」的判断永远不成立
+    if (table) out[key] = table;
   }
   if (!Object.keys(out).length) return { ok: false, message: "这个文件里没有可导入的学习数据，请选择本应用「导出报告」生成的 JSON" };
   return { ok: true, data: out };
@@ -134,14 +144,18 @@ export function mergeBackup(cur: Store, inc: Partial<Backup>): { patch: Partial<
     if (report.answers) patch.answerKey = { judge: judge.merged, single: single.merged, multi: multi.merged };
   }
 
-  if (inc.practicalFills) {
-    const fills = { ...cur.practicalFills };
-    for (const [k, v] of Object.entries(inc.practicalFills)) {
-      if (JSON.stringify(fills[k]) === JSON.stringify(v)) continue;
-      fills[k] = v;
-      report.fills++;
+  for (const key of ["practicalFills", "practicalCodeFills"] as const) {
+    const incoming = inc[key];
+    if (!incoming) continue;
+    const table = { ...cur[key] };
+    let changed = 0;
+    for (const [k, v] of Object.entries(incoming)) {
+      if (JSON.stringify(table[k]) === JSON.stringify(v)) continue;
+      table[k] = v;
+      changed++;
     }
-    if (report.fills) patch.practicalFills = fills;
+    report.fills += changed;
+    if (changed) patch[key] = table;
   }
 
   return { patch, report };
@@ -154,7 +168,7 @@ export function mergeSummary(r: MergeReport): string {
     r.wrong ? `错题 ${r.wrong} 条` : "",
     r.practice ? `实操进度 ${r.practice} 题` : "",
     r.drafts ? `简答草稿 ${r.drafts} 题` : "",
-    r.fills ? `填空 ${r.fills} 题` : "",
+    r.fills ? `填空与代码作答 ${r.fills} 题` : "",
     r.answers ? `导入答案 ${r.answers} 条` : "",
     r.mastered ? `掌握标记 ${r.mastered} 个` : "",
   ].filter(Boolean);

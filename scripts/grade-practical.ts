@@ -158,7 +158,10 @@ function codeReport(q: string, check: NotebookCheck, submitted: SubmittedNoteboo
       if (o.status === "pass" || quiet) continue;
       const at = o.check.cell !== undefined ? `第 ${o.check.cell + 1} 格输出` : o.check.file;
       if (o.status === "unknown") lines.push(`      ? ${o.check.label ?? o.check.text ?? o.check.pattern}（${at} 不在手头，无从核对）`);
-      else lines.push(`      ✗ ${o.check.label ?? o.check.text ?? o.check.pattern}：期望 ${fmt(o.check.value)}，${o.result.found ? `实际 ${fmt(o.result.actual)}` : `在${at}里没找到`}`);
+      else {
+        lines.push(`      ✗ ${o.check.label ?? o.check.text ?? o.check.pattern}：${o.check.official ? "官方" : "参考"} ${fmt(o.check.value)}，${o.result.found ? `实际 ${fmt(o.result.actual)}` : `在${at}里没找到`}`);
+        if (o.check.tolNote) lines.push(`        （${o.check.tolNote}）`);
+      }
     }
   }
 }

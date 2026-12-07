@@ -1,5 +1,6 @@
 // 代码题「导入核对」：把在 Jupyter 里做完的 .ipynb（或导出的 HTML）交给判分内核，逐空与参考写法比对；
 // 文件里带输出时顺带核对输出。纯静态比对，不需要在应用里运行 Python。
+// 网页版作答器核对出来的结果（check.source = "runner"）也存进同一个位置、在这里展示逐空明细，这时标题和提示语换成对应的说法。
 import { useRef, useState, type ReactNode } from "react";
 import { FileUp, TriangleAlert } from "lucide-react";
 import { Badge, Btn, Card, CardHead, Ghost } from "../ui";
@@ -66,6 +67,7 @@ export default function NotebookImportCheck({ qKey, qid }: { qKey: string; qid: 
     }
   };
 
+  const fromRunner = check?.source === "runner";
   const g = check?.grade;
   const verdicts: Record<number, FinalVerdict> = g?.verdicts ?? {};
   const count = (v: FinalVerdict) => Object.values(verdicts).filter((x) => x === v).length;
@@ -93,7 +95,7 @@ export default function NotebookImportCheck({ qKey, qid }: { qKey: string; qid: 
 
   return (
     <Card>
-      <CardHead title="导入核对" right={badge} />
+      <CardHead title={fromRunner ? "核对明细" : "导入核对"} right={badge} />
       <div className="text-[11px] text-ink3 leading-relaxed mb-2">
         在 Jupyter 里做完后，把这道题的 <span className="font-mono">.ipynb</span>（Jupyter 左侧文件列表里右键 → Download）或导出的 HTML 交进来，逐空与参考写法比对。
       </div>
@@ -124,7 +126,7 @@ export default function NotebookImportCheck({ qKey, qid }: { qKey: string; qid: 
       {check && g && (
         <div className="flex flex-col gap-2" data-testid="import-result">
           <div className="text-[10px] text-ink3 truncate selectable" title={check.file}>
-            文件：{check.file}
+            来源：{check.file}
           </div>
           {check.cells !== spec.cells.length && <Warn>文件里有 {check.cells} 个代码单元格，模板是 {spec.cells.length} 个。中间加过单元格的话请删掉再导出，否则空位对不上。</Warn>}
           {g.changed.length > 0 && (
@@ -205,15 +207,22 @@ export default function NotebookImportCheck({ qKey, qid }: { qKey: string; qid: 
                 .slice(0, 8)
                 .map((o, i) => (
                   <div key={i} className="text-ink2">
-                    ✗ {o.check.label ?? o.check.text ?? o.check.pattern}：期望 {Array.isArray(o.check.value) ? o.check.value.join(" / ") : String(o.check.value ?? "—")}，
+                    ✗ {o.check.label ?? o.check.text ?? o.check.pattern}：{o.check.official ? "官方" : "参考"} {Array.isArray(o.check.value) ? o.check.value.join(" / ") : String(o.check.value ?? "—")}，
                     {o.result.found ? `实际 ${(o.result.actual ?? []).join("、")}` : "输出里没找到"}
+                    {!o.check.official && o.check.tolNote && <div className="pl-4 text-ink3">{o.check.tolNote}</div>}
                   </div>
                 ))}
-              {check.run.unknown > 0 && <div className="text-ink3">结果文件（.csv / .txt）不在导入的文件里，这部分无从核对；需要的话用命令行 npm run grade -- 文件 --run 在电脑上实跑。</div>}
+              {check.run.unknown > 0 && (
+                <div className="text-ink3">
+                  {fromRunner ? "有核对项从运行输出里无从判断。" : "结果文件（.csv / .txt）不在导入的文件里，这部分无从核对；需要的话用命令行 npm run grade -- 文件 --run 在电脑上实跑。"}
+                </div>
+              )}
             </div>
           ) : (
             <div className="pt-2 border-t border-line text-[11px] text-ink3 leading-relaxed">
-              文件里没有运行输出，这里只做了逐空比对。要核对运行输出：在 Jupyter 里从头运行一遍后「File → Save and Export Notebook As → HTML」，再导入。
+              {fromRunner
+                ? "还没有在浏览器里运行全部单元格，目前只做了逐空比对。在上面的作答器里点「从头运行」会一并核对输出。"
+                : "文件里没有运行输出，这里只做了逐空比对。要核对运行输出：在 Jupyter 里从头运行一遍后「File → Save and Export Notebook As → HTML」，再导入。"}
             </div>
           )}
         </div>

@@ -48,7 +48,7 @@ writeFileSync(
   join(ROOT, "src/data/practicalExpected.json"),
   JSON.stringify(
     {
-      meta: { ...raw.meta, generatedBy: "scripts/practical/build-expected.ts", note: "cells = 参考答案实跑输出；files = 应生成的结果文件（rows = 数据行数）；checks = 运行核对项，取值即官方预期" },
+      meta: { ...raw.meta, generatedBy: "scripts/practical/build-expected.ts", note: "cells = 参考答案实跑输出；files = 应生成的结果文件（rows = 数据行数）；checks = 运行核对项：带 official 的数值与口径来自参考答案原文，其余取参考代码的实跑值" },
       expected,
     },
     null,

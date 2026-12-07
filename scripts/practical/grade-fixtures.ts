@@ -386,9 +386,19 @@ group("学习数据的导出 / 导入");
   check("错题同 id 取较大次数，新的追加", p2.wrongBook.find((w) => w.id === "s5")?.count === 4 && p2.wrongBook.find((w) => w.id === "s6")?.count === 1 && p2.wrongBook.length === 3, p2.wrongBook);
   check("实操进度按键合并（导入的为准），核对结果跟着进来", p2.practice["2.2-0"].done === false && p2.practice["3.2-3"].done === true && "check" in p2.practice["2.2-0"], p2.practice);
   check("简答草稿、填空、导入答案按键合并", p2.practicalAnswers["2.2-0"] === "别处的草稿" && p2.practicalAnswers["2.2-3"] === "新增草稿" && p2.practicalFills["4.1-0"]?.[1] === "b" && p2.answerKey.judge?.["1"] === "√" && p2.answerKey.judge?.["2"] === "×" && p2.answerKey.single?.["1"] === "A", [p2.practicalAnswers, p2.practicalFills, p2.answerKey]);
-  check("汇总报数", mergeSummary(report) === "考试记录 1 场、错题 2 条、实操进度 2 题、简答草稿 2 题、填空 1 题、导入答案 2 条", mergeSummary(report));
+  check("汇总报数", mergeSummary(report) === "考试记录 1 场、错题 2 条、实操进度 2 题、简答草稿 2 题、填空与代码作答 1 题、导入答案 2 条", mergeSummary(report));
   const again = mergeBackup({ ...base(), ...patch }, inc);
   check("同一份文件再导一次：没有变化就不产生写入", Object.keys(again.patch).length === 0 && mergeSummary(again.report) === "", again);
+
+  // 网页版代码作答器的填写内容（practicalCodeFills）：导出时有才带上（桌面版的导出保持原样），导入时与填空一起计入「填空与代码作答」
+  const withCode = base();
+  withCode.practicalCodeFills = { "1.1-0": ["pd.read_csv('a.csv')", ""] };
+  const ex2 = buildBackup(withCode);
+  check("代码作答内容有才导出", "practicalCodeFills" in ex2 && ex2.practicalCodeFills?.["1.1-0"]?.[0] === "pd.read_csv('a.csv')" && !("practicalCodeFills" in buildBackup(base())), ex2.practicalCodeFills);
+  const codeIn = parseBackup(JSON.stringify({ practicalCodeFills: { "1.1-0": ["x", 2], "2.1-0": "不是数组" } }));
+  check("读入代码作答内容：结构不对的条目跳过", codeIn.ok && Object.keys(codeIn.data.practicalCodeFills ?? {}).length === 1 && codeIn.data.practicalCodeFills?.["1.1-0"]?.[1] === "2", codeIn);
+  const m3 = mergeBackup(base(), codeIn.ok ? codeIn.data : {});
+  check("代码作答内容并入 store，计入填空与代码作答", m3.patch.practicalCodeFills?.["1.1-0"]?.length === 2 && m3.report.fills === 1 && mergeSummary(m3.report) === "填空与代码作答 1 题", m3);
 }
 
 // ── 可选：本机实跑 ─────────────────────────────────────────────────────────

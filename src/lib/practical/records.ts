@@ -8,6 +8,9 @@ import type { PointResult, ShortAnswerResult } from "../shortanswer/match";
 export type ShortCheck = { at: string; draft: string; manual: Record<string, boolean>; result: ShortAnswerResult };
 /** 填空对照（4.x）。fills 是各空的答案；manual 的键是空位下标 */
 export type FillsCheck = { at: string; fills: string[]; manual: Record<string, boolean>; result: PointResult[] };
-/** 代码题导入核对。fills 是从导入的文件里逐空提取到的填写内容（展示「你写」用）；cells 是文件里的代码单元格数（与模板不一致时提示） */
-export type CodeCheck = { at: string; file: string; cells: number; fills: string[]; grade: Grade; run: RunSummary };
+/**
+ * 代码题核对。fills 是核对时各空的内容（展示「你写」用）；cells 是代码单元格数（与模板不一致时提示）。
+ * file 是一句来源说明：导入的是文件名；source = "runner" 表示是网页版作答器里核对出来的（file 形如「网页版运行 14:05」）
+ */
+export type CodeCheck = { at: string; file: string; source?: "runner"; cells: number; fills: string[]; grade: Grade; run: RunSummary };
 export type PracticalCheck = { short?: ShortCheck; fills?: FillsCheck; code?: CodeCheck };

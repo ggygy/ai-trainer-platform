@@ -2,8 +2,9 @@
 // 运行：node web/scripts/ui-test.mjs             电脑 1440×900（侧栏）
 //       node web/scripts/ui-test.mjs --mobile    手机 390×844（顶栏 + 底部 tab，触屏）
 // 需先起网页版 dev server：npm run dev:web（端口 5173）
-import { chromium } from "playwright-core";
+// 代码题在浏览器里真正运行 Python 的部分不在这里（要下载运行时和素材，见 npm run test:runtime）；这里把资源请求全部拦掉。
 import assert from "node:assert";
+import { launchBrowser, trackJsErrors } from "./browser.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,9 +12,9 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const lessons = require("../../src/data/lessons.json");
 const practicalAnswers = require("../../src/data/practicalAnswers.json");
+const blanks = require("../../src/data/practicalBlanks.json").blanks;
 const FIXTURES = fileURLToPath(new URL("../../scripts/fixtures/", import.meta.url)); // 与桌面版 E2E 共用夹具
 
-const EDGE = "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
 const BASE = "http://localhost:5173";
 const MOBILE = process.argv.includes("--mobile");
 const NAV_NAME = MOBILE ? "底部导航" : "主导航";
@@ -24,39 +25,17 @@ const results = [];
 const jsErrors = [];
 
 async function run() {
-// 与桌面版 E2E 同一套启动逻辑：先试系统 Edge，rAF 不触发（Edge 自动更新已知问题）就回落内置 headless shell
-async function launchBrowser() {
-  try {
-    const b = await chromium.launch({ executablePath: EDGE, headless: true });
-    const probe = await (await b.newContext()).newPage();
-    const ok = await probe.evaluate(
-      () =>
-        new Promise((res) => {
-          let n = 0;
-          const f = () => (++n >= 2 ? res(true) : requestAnimationFrame(f));
-          requestAnimationFrame(f);
-          setTimeout(() => res(false), 2500);
-        }),
-    );
-    await probe.close().catch(() => {});
-    if (ok) return b;
-    await b.close().catch(() => {});
-    console.log("⚠ 系统 Edge 无头模式 rAF 不触发（Edge 自动更新已知问题），回退内置 Chromium");
-  } catch {
-    /* 未装 Edge 或启动失败，直接用内置 */
-  }
-  return chromium.launch({ headless: true });
-}
-
   const browser = await launchBrowser();
   const context = await browser.newContext(
     MOBILE
       ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
       : { viewport: { width: 1440, height: 900 } },
   );
+  // 代码题的运行环境要下载 Python 运行时、库和素材，不在这份界面测试的范围里（见 npm run test:runtime）。
+  // 把资源请求（本站 /assets/ 与公开镜像）全部拦掉：电脑端打开代码题会自动准备，这里让它立刻失败，正好验证失败后的提示与「更换资源地址」入口
+  await context.route(/\/assets\/|registry\.npmmirror\.com\/|jsdelivr\.net\//, (route) => route.abort());
   const page = await context.newPage();
-  page.on("pageerror", (e) => jsErrors.push("pageerror: " + e.message));
-  page.on("console", (m) => m.type() === "error" && jsErrors.push("console: " + m.text().slice(0, 160)));
+  trackJsErrors(page, jsErrors);
 
   mkdirSync("/tmp/atp-web", { recursive: true });
   const step = async (name, fn) => {
@@ -173,7 +152,7 @@ async function launchBrowser() {
     });
 
     // W5 实操作答全流程
-    await step("W5 实操作答：列表进入→切题改地址→要点核对→导入 notebook→代码模板→填空→数据集→上/下一题", async () => {
+    await step("W5 实操作答：列表进入→切题改地址→要点核对→导入 notebook→代码作答器→填空→数据集→上/下一题", async () => {
       await nav("实操训练");
       await page.locator("button", { hasText: "开始练习" }).nth(0).click();
       await see("1.1.1");
@@ -205,8 +184,24 @@ async function launchBrowser() {
       await sel.selectOption("1.1-0");
       await page.setInputFiles('[data-testid="notebook-file"]', join(FIXTURES, "1.1.1-sample-wrong.ipynb"));
       await see("17 / 22 分");
-      await page.getByRole("button", { name: /展开模板/ }).click();
-      await see("第 1 格");
+
+      // 代码作答器：官方模板只读，下划线处是输入框；导入的填写内容可以带回作答器，填写内容自动落库，「检查答案」用同一套判分
+      assert.equal(await page.locator('[data-testid^="blank-"]').count(), 22, "1.1.1 应有 22 个空位输入框");
+      assert.equal(await page.getByText("展开模板", { exact: false }).count(), 0, "只读的代码模板卡已被作答器取代");
+      await page.getByRole("button", { name: "填入作答器" }).click();
+      const v0 = await page.getByTestId("blank-0").inputValue();
+      assert.ok(v0.trim(), "「填入作答器」应把导入文件里的填写内容放进空位");
+      await page.waitForFunction((v) => JSON.parse(localStorage.getItem("atp.store.v1") ?? "{}").state?.practicalCodeFills?.["1.1-0"]?.[0] === v, v0, { timeout: 5000 });
+      await page.getByRole("button", { name: "检查答案" }).click();
+      await page.getByTestId("check-summary").waitFor();
+      await see("来源：网页版逐空比对");
+      // 电脑端自动准备运行环境：资源请求被拦，应给出明确的失败提示和「更换资源地址」入口（弹窗用 Esc 关闭）
+      await page.getByTestId("runtime-error").waitFor({ timeout: 20000 });
+      await page.getByRole("button", { name: "更换资源地址" }).click();
+      await page.getByTestId("asset-settings").waitFor();
+      await noScroll("资源地址设置");
+      await page.keyboard.press("Escape");
+      await page.getByTestId("asset-settings").waitFor({ state: "hidden", timeout: 5000 });
       await noScroll("代码题");
 
       // 填空
@@ -279,6 +274,7 @@ async function launchBrowser() {
       assert.equal(exported.practicalAnswers?.["2.2-0"]?.slice(0, 20), table.slice(0, 20), "导出应包含实操简答草稿 practicalAnswers");
       assert.deepEqual(exported.practicalFills?.["4.1-0"], fills, "导出应包含填空内容 practicalFills");
       assert.equal(exported.practice?.["2.2-1"]?.check?.code?.file, "2.2.2-ran-lab.html", "导出应包含核对结果 practice[*].check");
+      assert.ok(exported.practicalCodeFills?.["1.1-0"]?.[0]?.trim(), "导出应包含代码作答器的填写内容 practicalCodeFills");
       const imported = JSON.stringify({
         practice: { "3.2-3": { done: true, lastAt: "2026-12-01" } },
         practicalAnswers: { "2.2-3": "从别处导进来的一份草稿" },
@@ -370,7 +366,7 @@ async function launchBrowser() {
     });
 
     // M4 实操作答（手机）
-    await step("M4 实操作答（手机）：输入框 16px → 填空核对 → 要点核对 → 代码模板 → 标记完成", async () => {
+    await step("M4 实操作答（手机）：输入框 16px → 填空核对 → 要点核对 → 代码作答器（静态核对，不自动下载）→ 标记完成", async () => {
       await nav(TAB.practical);
       await page.locator("button", { hasText: "开始练习" }).nth(0).click();
       await see("1.1.1");
@@ -393,9 +389,25 @@ async function launchBrowser() {
       await page.getByRole("button", { name: "标记完成", exact: true }).click();
       await see("已完成");
       await sel.selectOption("1.1-0");
-      await page.getByRole("button", { name: /展开模板/ }).click();
-      await see("第 1 格");
-      await noScroll("代码模板");
+      await see("1.1.1");
+      // 代码作答器：手机上不自动下载运行环境；有空没填就点运行只会提示；填完后「检查答案」即时出逐空结论
+      assert.equal(await page.locator('[data-testid^="blank-"]').count(), 22, "1.1.1 应有 22 个空位输入框");
+      assert.equal(await fontSize(page.getByTestId("blank-0")), "16px", "手机上空位输入框字号应为 16px");
+      await page.getByRole("button", { name: "运行验证" }).waitFor();
+      assert.equal(await page.getByTestId("runtime-loading").count(), 0, "手机上不应自动下载运行环境");
+      await page.getByRole("button", { name: "从头运行" }).click();
+      await see("个空没填");
+      for (let i = 0; i < blanks["1.1.1"].ref.length; i++) if (blanks["1.1.1"].ref[i]) await page.getByTestId(`blank-${i}`).fill(blanks["1.1.1"].ref[i]);
+      await page.getByRole("button", { name: "检查答案" }).click();
+      await see("得分 22 / 22 分");
+      await see("来源：网页版逐空比对");
+      await noScroll("代码作答器");
+      // 顶栏的设置入口
+      await page.getByRole("banner").getByRole("button", { name: "运行资源地址" }).click();
+      await page.getByTestId("asset-settings").waitFor();
+      await noScroll("资源地址设置");
+      await page.getByTestId("asset-settings").getByRole("button", { name: "关闭" }).click();
+      await page.getByTestId("asset-settings").waitFor({ state: "hidden", timeout: 5000 });
       await nav(TAB.practical);
       await see("总进度 1/40 题");
       await noScroll("实操训练");

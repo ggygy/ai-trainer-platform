@@ -160,4 +160,7 @@ export type Store = {
   mockProfile: { ticket?: string; idTail?: string }; // 官方模拟平台登录信息（仅存本机，绝不进源码/云端）
   practicalAnswers: Record<string, string>; // 实操简答草稿 {"2.2-0": "文本"}（qKey → 内容）
   practicalFills: Record<string, string[]>; // 实操填空题（4.x）各空的答案 {"4.1-0": ["", "", "", "", ""]}（qKey → 按空位顺序）
+  // 以下两项只有网页版用；桌面版旧数据里没有，所以是可选的
+  practicalCodeFills?: Record<string, string[]>; // 网页版代码题作答器里各空填的内容 {"1.1-0": [按空位序号]}
+  assetBases?: string[]; // 网页版 Python 运行时资源的根地址（按优先级）；空 = 与应用放在一起的 assets/
 };

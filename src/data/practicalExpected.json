@@ -19,7 +19,7 @@
   },
   "capturedAt": "2026-12-07 00:44",
   "generatedBy": "scripts/practical/build-expected.ts",
-  "note": "cells = 参考答案实跑输出；files = 应生成的结果文件（rows = 数据行数）；checks = 运行核对项，取值即官方预期"
+  "note": "cells = 参考答案实跑输出；files = 应生成的结果文件（rows = 数据行数）；checks = 运行核对项：带 official 的数值与口径来自参考答案原文，其余取参考代码的实跑值"
  },
  "expected": {
   "1.1.1": {
@@ -531,13 +531,15 @@
      "cell": 0,
      "text": "模型准确率",
      "value": 0.94,
-     "decimals": 1
+     "decimals": 1,
+     "official": true
     },
     {
      "cell": 0,
      "text": "重新采样后的模型准确率",
      "value": 0.76,
-     "decimals": 1
+     "decimals": 1,
+     "official": true
     },
     {
      "file": "2.2.1_report.txt",
@@ -549,19 +551,21 @@
       0.97,
       26779
      ],
-     "decimals": 1
+     "decimals": 1,
+     "official": true
     },
     {
      "file": "2.2.1_report.txt",
      "label": "Logistic · 类别 1 的 precision / recall / f1 / support",
      "pattern": "^\\s*1\\s+([\\d.]+)\\s+([\\d.]+)\\s+([\\d.]+)\\s+(\\d+)",
      "value": [
-      0.55,
-      0.15,
-      0.24,
+      0.57,
+      0.14,
+      0.22,
       1737
      ],
-     "decimals": 1
+     "decimals": 1,
+     "official": true
     },
     {
      "file": "2.2.1_report.txt",
@@ -571,7 +575,8 @@
       0.94,
       28516
      ],
-     "decimals": 1
+     "decimals": 1,
+     "official": true
     },
     {
      "file": "2.2.1_report_xg.txt",
@@ -605,7 +610,8 @@
       0.76,
       28516
      ],
-     "decimals": 1
+     "decimals": 1,
+     "official": true
     }
    ],
    "seconds": 6.6
@@ -647,27 +653,31 @@
      "file": "2.2.2_report.txt",
      "text": "训练集得分",
      "value": 0.826001578671067,
-     "decimals": 3
+     "decimals": 3,
+     "official": true
     },
     {
      "file": "2.2.2_report.txt",
      "text": "测试集得分",
      "value": 0.7901500386760345,
-     "decimals": 3
+     "decimals": 3,
+     "official": true
     },
     {
      "file": "2.2.2_report_rf.txt",
      "label": "随机森林 · 训练集得分",
      "text": "训练集得分",
      "value": 0.9810268451478168,
-     "decimals": 3
+     "tol": 0.001,
+     "tolNote": "参考答案没给随机森林的得分；scikit-learn 1.8.0 / 1.9.1 在不同平台上实测相差不到 0.0001"
     },
     {
      "file": "2.2.2_report_rf.txt",
      "label": "随机森林 · 测试集得分",
      "text": "测试集得分",
      "value": 0.8862980350298553,
-     "decimals": 3
+     "tol": 0.01,
+     "tolNote": "参考答案没给随机森林的得分；scikit-learn 1.8.0 / 1.9.1 在不同平台上实测 0.8863–0.8887"
     }
    ],
    "seconds": 2
@@ -709,49 +719,57 @@
      "file": "2.2.3_report.txt",
      "text": "训练集得分",
      "value": 0.12387053768702816,
-     "decimals": 3
+     "decimals": 3,
+     "official": true
     },
     {
      "file": "2.2.3_report.txt",
      "text": "测试集得分",
      "value": -0.09219954290443844,
-     "decimals": 3
+     "decimals": 3,
+     "official": true
     },
     {
      "file": "2.2.3_report.txt",
      "text": "均方误差(MSE)",
      "value": 109.76692738027478,
-     "decimals": 3
+     "decimals": 3,
+     "official": true
     },
     {
      "file": "2.2.3_report.txt",
      "text": "决定系数(R^2)",
      "value": -0.09219954290443844,
-     "decimals": 3
+     "decimals": 3,
+     "official": true
     },
     {
      "file": "2.2.3_report_xgb.txt",
      "text": "XGBoost训练集得分",
      "value": 0.12619709968566895,
-     "decimals": 3
+     "decimals": 3,
+     "tolNote": "参考答案没给 XGBoost 的指标；XGBoost 2.1.4 与 3.4.1 实测完全一致"
     },
     {
      "file": "2.2.3_report_xgb.txt",
      "text": "XGBoost测试集得分",
      "value": -0.09105539321899414,
-     "decimals": 3
+     "decimals": 3,
+     "tolNote": "参考答案没给 XGBoost 的指标；XGBoost 2.1.4 与 3.4.1 实测完全一致"
     },
     {
      "file": "2.2.3_report_xgb.txt",
      "text": "XGBoost均方误差(MSE)",
      "value": 109.65193176269531,
-     "decimals": 3
+     "decimals": 3,
+     "tolNote": "参考答案没给 XGBoost 的指标；XGBoost 2.1.4 与 3.4.1 实测完全一致"
     },
     {
      "file": "2.2.3_report_xgb.txt",
      "text": "XGBoost决定系数(R^2)",
      "value": -0.09105539321899414,
-     "decimals": 3
+     "decimals": 3,
+     "tolNote": "参考答案没给 XGBoost 的指标；XGBoost 2.1.4 与 3.4.1 实测完全一致"
     }
    ],
    "seconds": 2.1
@@ -793,27 +811,31 @@
      "file": "2.2.4_report.txt",
      "text": "均方误差",
      "value": 0.02467956371342614,
-     "decimals": 3
+     "decimals": 3,
+     "official": true
     },
     {
      "file": "2.2.4_report.txt",
      "text": "决定系数",
      "value": 0.18477828249843975,
-     "decimals": 3
+     "decimals": 3,
+     "official": true
     },
     {
      "file": "2.2.4_report_xgb.txt",
      "label": "XGBoost · 均方误差",
      "text": "均方误差",
      "value": 0.020172953605651855,
-     "decimals": 3
+     "tol": 0.001,
+     "tolNote": "参考答案没给 XGBoost 的指标；XGBoost 2.1.4 得 0.01974，3.4.1 得 0.02017"
     },
     {
      "file": "2.2.4_report_xgb.txt",
      "label": "XGBoost · 决定系数",
      "text": "决定系数",
      "value": 0.33364176750183105,
-     "decimals": 3
+     "tol": 0.02,
+     "tolNote": "参考答案没给 XGBoost 的指标；XGBoost 2.1.4 得 0.3481，3.4.1 得 0.3336"
     }
    ],
    "seconds": 2.6
@@ -846,19 +868,22 @@
      "file": "2.2.5_report.txt",
      "text": "均方误差",
      "value": 8096170.758224316,
-     "decimals": 3
+     "decimals": 3,
+     "official": true
     },
     {
      "file": "2.2.5_report.txt",
      "text": "平均绝对误差",
      "value": 2421.827880665033,
-     "decimals": 3
+     "decimals": 3,
+     "official": true
     },
     {
      "file": "2.2.5_report.txt",
      "text": "决定系数",
      "value": -0.1541458336017123,
-     "decimals": 3
+     "decimals": 3,
+     "official": true
     }
    ],
    "seconds": 2
@@ -878,14 +903,16 @@
      "label": "Top-1 类别 tusker 的概率",
      "text": "tusker",
      "value": 0.9312325716018677,
-     "tol": 0.01
+     "tol": 0.01,
+     "tolNote": "参考答案没给概率值；onnxruntime 1.31 与网页版 onnxruntime-web 1.31.1 实测相差 0.002 以内"
     },
     {
      "cell": 0,
      "label": "Top-2 类别 Indian elephant 的概率",
      "text": "Indian elephant",
      "value": 0.06786011904478073,
-     "tol": 0.01
+     "tol": 0.01,
+     "tolNote": "参考答案没给概率值；onnxruntime 1.31 与网页版 onnxruntime-web 1.31.1 实测相差 0.002 以内"
     }
    ],
    "seconds": 1.6
@@ -940,7 +967,8 @@
      "label": "daisy 的置信度（%）",
      "text": "daisy",
      "value": 96.41,
-     "tol": 0.5
+     "tol": 0.5,
+     "tolNote": "参考答案没给置信度；桌面版 onnxruntime 与网页版 onnxruntime-web 实测一致"
     }
    ],
    "seconds": 1.5

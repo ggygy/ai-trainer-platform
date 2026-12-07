@@ -34,3 +34,4 @@ src-tauri/gen/schemas/
 
 # Python 字节码
 __pycache__/
+.web-assets/

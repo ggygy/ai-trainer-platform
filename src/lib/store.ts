@@ -27,6 +27,10 @@ type Actions = {
   savePracticalAnswer: (key: string, text: string) => void;
   /** 填空题（4.x）各空的答案 */
   savePracticalFills: (key: string, fills: string[]) => void;
+  /** 网页版代码题作答器里各空填的内容（整题保存） */
+  saveCodeFills: (key: string, fills: string[]) => void;
+  /** 网页版运行时资源的根地址（按优先级）；空数组 = 用默认位置 */
+  setAssetBases: (bases: string[]) => void;
   /**
    * 写入一道实操题的核对结果：按种类（简答 / 填空 / 代码）合并，没给的那种保留原样；
    * 某一种传 undefined 表示清除它
@@ -72,6 +76,8 @@ export const useStore = create<Store & Actions>()(
       mockProfile: {},
       practicalAnswers: {},
       practicalFills: {},
+      practicalCodeFills: {},
+      assetBases: [],
 
       update: (patch) => set(patch),
 
@@ -140,6 +146,11 @@ export const useStore = create<Store & Actions>()(
 
       savePracticalFills: (key, fills) =>
         set((s) => ({ practicalFills: { ...s.practicalFills, [key]: fills } })),
+
+      saveCodeFills: (key, fills) =>
+        set((s) => ({ practicalCodeFills: { ...s.practicalCodeFills, [key]: fills } })),
+
+      setAssetBases: (bases) => set({ assetBases: bases }),
 
       setPracticeCheck: (key, check) =>
         set((s) => {

@@ -1,0 +1,288 @@
+// 网页版浏览器 Python 运行时的端到端测试：无头浏览器里把 20 道代码题填入参考答案、在浏览器里从头运行，按核对项评判。
+// 运行：npm run test:runtime [-- --cold] [--only=1.1.1,2.2.3] [--no-ui] [--ui-only]
+// 前提：① 开发服务器已起（npm run dev:web，端口 5173）；② 资源目录已生成（node scripts/web-assets.mjs sync，参数见脚本头部）。
+// 内容：① 调试页 dev/harness.html 连跑 20 题（同一个页面、同一个运行时，换题不换线程）；
+//       ② 正式界面走一遍：填空 → 检查答案 → 从头运行 → 输出与核对结论落库；填错一处 → 报错定位到行；手机尺寸下「运行验证」。
+// --cold：每道题新开一个浏览器上下文（缓存是空的），量到的是这道题第一次打开的真实开销（走开发服务器本地的资源目录）。
+import assert from "node:assert";
+import { createRequire } from "node:module";
+import { launchBrowser, trackJsErrors } from "./browser.mjs";
+const require = createRequire(import.meta.url);
+const notebooks = require("../../src/data/practicalNotebooks.json").notebooks;
+const expected = require("../../src/data/practicalExpected.json").expected;
+const blanks = require("../../src/data/practicalBlanks.json").blanks;
+
+const BASE = "http://localhost:5173";
+const args = process.argv.slice(2);
+const COLD = args.includes("--cold");
+const NO_UI = args.includes("--no-ui");
+const UI_ONLY = args.includes("--ui-only");
+const ONLY = args
+  .find((a) => a.startsWith("--only="))
+  ?.slice(7)
+  .split(",")
+  .filter(Boolean);
+const QUESTIONS = UI_ONLY ? [] : (ONLY ?? Object.keys(notebooks));
+const PER_QUESTION_MS = 10 * 60 * 1000;
+const results = []; // [是否通过, 名称, 说明]
+
+const withTimeout = (p, ms, label) =>
+  Promise.race([
+    p,
+    new Promise((_, rej) => {
+      setTimeout(() => rej(new Error(`${label}：超过 ${Math.round(ms / 60000)} 分钟`)), ms).unref();
+    }),
+  ]);
+
+const step = async (name, fn) => {
+  try {
+    await fn();
+    results.push([true, name, ""]);
+    console.log(`✅ ${name}`);
+  } catch (e) {
+    results.push([false, name, String(e.message ?? e).slice(0, 500)]);
+    console.log(`❌ ${name}\n   └ ${String(e.message ?? e).slice(0, 500)}`);
+  }
+};
+
+async function precheck() {
+  let up = false;
+  try {
+    up = (await fetch(BASE + "/")).ok;
+  } catch {
+    /* 没起 */
+  }
+  if (!up) {
+    console.log(`✗ 开发服务器没起：先在另一个终端运行 npm run dev:web（${BASE}）`);
+    process.exit(2);
+  }
+  let status = 0;
+  try {
+    status = (await fetch(BASE + "/assets/manifest.json")).status;
+  } catch {
+    /* 没挂资源目录 */
+  }
+  if (status !== 200) {
+    console.log("✗ /assets/ 下没有资源目录：先运行 node scripts/web-assets.mjs sync 生成 .web-assets/（参数见脚本头部），开发服务器会自动把它挂到 /assets/");
+    process.exit(2);
+  }
+}
+
+/** 开发服务器刚启动或改过文件后，热更新客户端会让第一次加载的页面整页刷新；先加载一次，别让它打断后面的运行 */
+async function warmup(page, url) {
+  await page.goto(url, { waitUntil: "load" });
+  await page.waitForTimeout(2500);
+  await page.goto(url, { waitUntil: "load" });
+}
+
+async function main() {
+  await precheck();
+  const browser = await launchBrowser();
+  const jsErrors = [];
+  try {
+    // ① 调试页连跑
+    let ctx = null;
+    let page = null;
+    let total = { passed: 0, failed: 0, unknown: 0 };
+    const rows = [];
+    for (const qid of QUESTIONS) {
+      if (!notebooks[qid]) {
+        results.push([false, qid, "不是代码题"]);
+        continue;
+      }
+      if (COLD || !page) {
+        await ctx?.close();
+        ctx = await browser.newContext();
+        page = await ctx.newPage();
+        trackJsErrors(page, jsErrors);
+        await warmup(page, `${BASE}/dev/harness.html`);
+      }
+      await page.waitForFunction(() => window.harness, null, { timeout: 60000 });
+      const started = Date.now();
+      let r;
+      try {
+        r = await withTimeout(
+          page.evaluate((q) => window.harness.run(q).then((x) => x, (e) => ({ threw: String(e?.message ?? e).slice(0, 800) })), qid),
+          PER_QUESTION_MS,
+          `${qid} 运行`,
+        );
+      } catch (e) {
+        r = { threw: e.message };
+        await page.evaluate(() => window.harness.stop()).catch(() => {});
+        // 运行时已经乱了：换一个干净的页面接着跑
+        await ctx.close().catch(() => {});
+        page = null;
+      }
+      const secs = ((Date.now() - started) / 1000).toFixed(1);
+      if (r.threw) {
+        rows.push(`✗ ${qid.padEnd(6)} ${secs}s  ${r.threw}`);
+        results.push([false, `运行时 ${qid}`, r.threw]);
+        continue;
+      }
+      const c = r.checks;
+      total.passed += c.passed;
+      total.failed += c.failed;
+      total.unknown += c.unknown;
+      const line = `${r.ok ? "✓" : "✗"} ${qid.padEnd(6)} 准备 ${r.prepMs}ms  运行 ${r.runMs}ms  核对 ${c.passed} 通过 / ${c.failed} 未通过 / ${c.unknown} 无从判断${r.missing?.length ? `  缺文件 ${r.missing.join("、")}` : ""}${r.error ? `  报错 第 ${r.error.line0} 行 ${r.error.ename}: ${r.error.evalue.slice(0, 120)}` : ""}`;
+      rows.push(line);
+      if (!r.ok) {
+        for (const f of c.failedItems) rows.push(`      ${f.status === "fail" ? "✗" : "?"} ${f.label}  期望 ${JSON.stringify(f.expected)}  实际 ${JSON.stringify(f.actual)}`);
+        if (r.error) rows.push(r.error.trace.join("\n"));
+        results.push([false, `运行时 ${qid}`, line]);
+      }
+    }
+    console.log(rows.join("\n"));
+    const allOk = QUESTIONS.every((q) => notebooks[q]) && total.failed === 0 && total.unknown === 0 && results.every((r) => r[0]);
+    console.log(`\n运行时：${allOk ? "✓" : "✗"} ${QUESTIONS.length} 道题，核对项通过 ${total.passed} / 未通过 ${total.failed} / 无从判断 ${total.unknown}`);
+
+    // ② 正式界面
+    if (!NO_UI) {
+      await uiFlow(browser, jsErrors);
+    }
+  } finally {
+    await browser.close().catch(() => {});
+  }
+
+  if (jsErrors.length) {
+    results.push([false, "JS 报错", ""]);
+    console.log(`\n⚠️ 页面 JS 报错 ${jsErrors.length} 条：`);
+    for (const e of [...new Set(jsErrors)].slice(0, 10)) console.log("   · " + e);
+  }
+  const fails = results.filter((r) => !r[0]).length;
+  console.log(`\n${results.length - fails}/${results.length} 通过`);
+  process.exit(fails ? 1 : 0);
+}
+
+/** 正式界面：电脑端自动准备 + 从头运行 + 报错定位；手机端「运行验证」 */
+async function uiFlow(browser, jsErrors) {
+  const url = (qid) => {
+    const [a, b, c] = qid.split(".");
+    return `${BASE}/?page=practical-exam&group=${a}.${b}&idx=${Number(c) - 1}`;
+  };
+  const QID = "2.1.4"; // 画图题：有图、有数值输出、有结果文件，跑得快（1.1.x 是把图存成文件，单元格输出里没有图）
+  const refs = blanks[QID].ref;
+  /** 等运行环境就绪（电脑端自动准备，手机端点了才准备） */
+  const waitReady = async (page, label) => {
+    for (let i = 0; i < 600; i++) {
+      const st = await page.evaluate(() => ({
+        ready: !!document.querySelector('[data-testid="runtime-ready"]'),
+        error: document.querySelector('[data-testid="runtime-error"]')?.innerText ?? null,
+      }));
+      if (st.error) throw new Error(`${label}：运行环境报错 ${st.error.slice(0, 200)}`);
+      if (st.ready) return;
+      await page.waitForTimeout(1000);
+    }
+    throw new Error(`${label}：运行环境 10 分钟没就绪`);
+  };
+  /** 点了运行之后：等这次运行结束（中途报错时后面的格不会跑）。点下去到真正开始执行之间可能要准备环境，所以以「出现过已运行的格」为准 */
+  const waitRun = async (page) => {
+    await page.waitForTimeout(400);
+    for (let i = 0; i < 600; i++) {
+      const st = await page.evaluate(() => ({
+        ready: !!document.querySelector('[data-testid="runtime-ready"]'),
+        error: document.querySelector('[data-testid="runtime-error"]')?.innerText ?? null,
+        running: !!document.querySelector('[data-testid="cell-running"]'),
+        stop: [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "停止"),
+        heads: [...document.querySelectorAll('[data-testid^="cell-"]')]
+          .filter((e) => /^\d+$/.test(e.dataset.testid.slice(5)))
+          .map((c) => c.querySelector("div > div")?.textContent ?? ""),
+      }));
+      if (st.error) throw new Error(`运行环境报错 ${st.error.slice(0, 200)}`);
+      if (st.ready && !st.running && !st.stop && st.heads.some((h) => /已运行|运行报错/.test(h))) return st.heads;
+      await page.waitForTimeout(1000);
+    }
+    throw new Error("运行 10 分钟没结束");
+  };
+  const fill = async (page, list) => {
+    for (let i = 0; i < list.length; i++) if (list[i]) await page.getByTestId(`blank-${i}`).fill(list[i]);
+  };
+  const summary = (page) => page.getByTestId("check-summary").innerText();
+  const store = (page) =>
+    page.evaluate(() => {
+      const p = JSON.parse(localStorage.getItem("atp.store.v1") ?? "{}");
+      return p.state ?? p;
+    });
+
+  await step("界面（电脑）：打开代码题自动准备 → 填入参考答案 → 检查答案 → 从头运行 → 输出与核对结论落库", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    trackJsErrors(page, jsErrors);
+    page.setDefaultTimeout(30000);
+    await warmup(page, url(QID));
+    await page.getByTestId("runtime-status").waitFor();
+    assert.equal(await page.locator('[data-testid^="blank-"]').count(), refs.length, "空位输入框数应等于参考写法数");
+    await waitReady(page, "电脑端");
+    await fill(page, refs);
+    await page.getByRole("button", { name: "检查答案" }).click();
+    await page.getByTestId("check-summary").waitFor();
+    assert.match(await summary(page), /网页版逐空比对/, "没运行时只能做逐空比对");
+    await page.getByRole("button", { name: "从头运行" }).click();
+    const heads = await waitRun(page);
+    assert.ok(heads.every((h) => /已运行/.test(h)), `各格都应跑完，实际 ${JSON.stringify(heads)}`);
+    const text = await summary(page);
+    assert.match(text, /网页版运行/, text);
+    assert.match(text, /输出与结果文件都符合预期/, text);
+    assert.ok((await page.locator('[data-testid^="cell-"] img').count()) >= 1, "画图题应有图");
+    const s = await store(page);
+    const key = `${QID.slice(0, 3)}-${Number(QID.slice(4)) - 1}`;
+    assert.deepEqual(s.practicalCodeFills?.[key], refs.map((r) => r ?? ""), "填写内容应落库 practicalCodeFills");
+    assert.equal(s.practice?.[key]?.check?.code?.source, "runner", "核对结果应落库 practice[key].check.code（source = runner）");
+    assert.equal(s.practice[key].check.code.run.failed, 0, "落库的运行核对不应有未通过项");
+    await ctx.close();
+  });
+
+  await step("界面（电脑）：改错一个空再运行 → 报错定位到行、结论标为报错", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    trackJsErrors(page, jsErrors);
+    page.setDefaultTimeout(30000);
+    await warmup(page, url(QID));
+    await page.getByTestId("runtime-status").waitFor();
+    await fill(page, refs);
+    await page.getByTestId("blank-0").fill("1/0");
+    await waitReady(page, "电脑端");
+    await page.getByRole("button", { name: "从头运行" }).click();
+    const heads = await waitRun(page);
+    assert.ok(heads.some((h) => /运行报错/.test(h)), `应有一格报错，实际 ${JSON.stringify(heads)}`);
+    assert.ok((await page.getByTestId("cell-error").count()) >= 1, "应显示报错信息");
+    assert.match(await summary(page), /报错/, "核对结论应标明运行到第几格报错");
+    assert.match(await page.getByTestId("blank-0").getAttribute("class"), /border-bad/, "报错的空位下划线应为红色");
+    await ctx.close();
+  });
+
+  await step("界面（手机）：不自动下载 → 没填完点运行会提示 → 填完点「运行验证」→ 跑完并核对", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    trackJsErrors(page, jsErrors);
+    page.setDefaultTimeout(30000);
+    await warmup(page, url(QID));
+    await page.getByTestId("runtime-status").waitFor();
+    await page.getByRole("button", { name: "运行验证" }).waitFor();
+    assert.equal(await page.getByTestId("runtime-loading").count(), 0, "手机上不应自动下载运行环境");
+    await page.getByRole("button", { name: "从头运行" }).click();
+    await page.getByTestId("runner-notice").waitFor();
+    assert.match(await page.getByTestId("runner-notice").innerText(), /空没填/);
+    await fill(page, refs);
+    await page.getByRole("button", { name: "运行验证" }).click();
+    const heads = await waitRun(page);
+    assert.ok(heads.every((h) => /已运行/.test(h)), `各格都应跑完，实际 ${JSON.stringify(heads)}`);
+    assert.match(await summary(page), /输出与结果文件都符合预期/);
+    const m = await page.evaluate(() => ({ sh: document.documentElement.scrollHeight, ch: document.documentElement.clientHeight }));
+    assert.ok(m.sh <= m.ch, `整页不应出现滚动（文档高 ${m.sh}，视口 ${m.ch}）`);
+    await ctx.close();
+  });
+}
+
+const watchdog = setTimeout(() => {
+  console.log("!! 看门狗触发：45 分钟没跑完");
+  process.exit(3);
+}, 45 * 60 * 1000);
+watchdog.unref();
+
+main()
+  .catch((e) => {
+    results.push([false, "测试执行中断", String(e?.stack ?? e).slice(0, 600)]);
+    console.error("测试执行中断：", String(e?.stack ?? e).slice(0, 600));
+    process.exit(1);
+  })
+  .finally(() => clearTimeout(watchdog));

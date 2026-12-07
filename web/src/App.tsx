@@ -8,9 +8,12 @@ import TheoryLearn from "@app/pages/TheoryLearn";
 import TheoryExam from "@app/pages/TheoryExam";
 import PracticalTrain from "@app/pages/PracticalTrain";
 import Report from "@app/pages/Report";
+import { useStore } from "@app/lib/store";
 import WebNav from "./components/WebNav";
+import AssetSettings from "./components/AssetSettings";
 import PracticalWeb from "./pages/PracticalWeb";
 import { parseRoute, toSearch, type Route, type WebPage } from "./lib/route";
+import { parseBases } from "./lib/runtime/packages";
 
 const TITLES: Record<WebPage, string> = {
   home: "备考总览",
@@ -35,6 +38,17 @@ export default function App() {
   useEffect(() => {
     document.title = `${TITLES[route.page]} · AI Trainer Prep 网页版`;
   }, [route.page]);
+
+  // ?assets=地址1,地址2：打开网页就改用这些资源根目录（把换好镜像的链接直接发给别人用）。
+  // 读到后从地址栏去掉，之后以「运行资源地址」设置里的为准
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search);
+    if (!sp.has("assets")) return;
+    useStore.getState().setAssetBases(parseBases(sp.get("assets") ?? "").bases);
+    sp.delete("assets");
+    const rest = sp.toString();
+    history.replaceState(null, "", `${location.pathname}${rest ? `?${rest}` : ""}${location.hash}`);
+  }, []);
 
   /** push = 新增一条历史（点导航）；replace = 顶掉当前地址（切题、考完返回首页） */
   const move = (r: Route, mode: "push" | "replace") => {
@@ -86,6 +100,7 @@ export default function App() {
           )}
         </div>
       </main>
+      <AssetSettings />
     </div>
   );
 }

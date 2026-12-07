@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>网页版 Python 运行时 · 开发调试页</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body { font: 13px/1.6 ui-monospace, Menlo, monospace; padding: 16px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <div>运行时调试页（只在开发服务器上提供，不进构建产物）。在控制台里用 window.harness 调试，或由 web/scripts/runtime-test.mjs 驱动。</div>
+    <pre id="log"></pre>
+    <script type="module" src="/src/dev/harness.ts"></script>
+  </body>
+</html>

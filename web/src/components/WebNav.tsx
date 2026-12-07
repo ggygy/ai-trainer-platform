@@ -1,8 +1,9 @@
 // 网页版外壳的导航：电脑端是左侧栏（与桌面应用的侧栏一致，少了环境助手和更新入口）；
 // 手机端（1024px 以下）换成顶栏 + 底部 tab。
-import { BookOpen, ChartColumn, ClipboardList, Code, GraduationCap, House, Timer } from "lucide-react";
+import { BookOpen, ChartColumn, ClipboardList, Code, GraduationCap, House, Settings2, Timer } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { WebPage } from "../lib/route";
+import { openAssetSettings } from "./AssetSettings";
 
 const ITEMS: { id: WebPage; icon: LucideIcon; label: string }[] = [
   { id: "home", icon: House, label: "首页" },
@@ -65,6 +66,9 @@ export default function WebNav({ page, onNavigate }: { page: WebPage; onNavigate
         <div className="px-1 mt-1.5 text-[11px] text-ink3 leading-relaxed">
           网页版：学习数据保存在当前浏览器里，换设备前先到「成绩错题」导出。
         </div>
+        <button onClick={openAssetSettings} className="self-start px-1 mt-0.5 text-[11px] text-ink3 hover:text-accent text-left">
+          运行资源地址
+        </button>
       </aside>
 
       {/* 手机顶栏 */}
@@ -80,6 +84,9 @@ export default function WebNav({ page, onNavigate }: { page: WebPage; onNavigate
           }`}
         >
           <ClipboardList size={16} /> 报考指南
+        </button>
+        <button onClick={openAssetSettings} aria-label="运行资源地址" title="运行资源地址" className="p-2 rounded-lg text-ink2 hover:bg-surface2 shrink-0">
+          <Settings2 size={17} />
         </button>
       </header>
 

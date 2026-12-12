@@ -14,27 +14,30 @@
 - 第一次做代码题要下载 Python 运行环境和这道题的素材（每题 20～142MB，下载过一次就留在浏览器里，之后不再下载）。
   电脑端打开题目会自动准备（超过 100MB 的 3.2.1、3.2.4 要自己点）；手机端点「运行验证」才开始下载。
 - 3.2.1、3.2.4（约 142MB 的模型）和 2.2.1（15 万行数据）建议用电脑做；手机上能跑，只是慢。
-- 下载很慢或失败时，在「运行资源地址」里（电脑端在左侧栏底部，手机端在右上角）换成能访问的资源目录地址，
-  也可以直接打开带参数的地址：`…/?assets=https://你的资源目录/`。
+- 网页托管在 GitHub Pages，大陆网络下可能打开很慢或一时打不开；能打开但资源下载很慢或失败时，在「运行资源地址」里
+  （电脑端在左侧栏底部，手机端在右上角）换成能访问的资源目录地址，也可以直接打开带参数的地址：`…/?assets=https://你的资源目录/`。
 - 手机上可以从浏览器菜单「添加到主屏幕」，像 App 一样全屏使用。
 
 ### 部署（维护者）
 
 - 网页：推送到 `main` 后由 `.github/workflows/pages.yml` 只构建 `web/` 并发布到 GitHub Pages。
-  首次要在仓库 Settings → Pages 里把 Source 选为 **GitHub Actions**；部署在子路径（`/<仓库名>/`），
-  仓库变量 `BASE_PATH` 可覆盖。
-- 运行时资源（Pyodide、库、各题素材与模型，约 340MB）不在仓库里，在本机生成并发布一次：
+  部署在子路径（`/<仓库名>/`），仓库变量 `BASE_PATH` 可覆盖；换一个仓库部署时，首次要在它的 Settings → Pages 里
+  把 Source 选为 **GitHub Actions**。
+- 运行时资源（Pyodide、库、各题素材与模型，约 340MB）不在仓库里，存在 GitHub Release `web-assets-v1`，由维护者在本机生成并上传一次：
 
   ```bash
   node scripts/web-assets.mjs sync --materials "<人工智能训练师三级上网素材 目录>"
-  node scripts/web-assets.mjs publish        # 发到 GitHub Release web-assets-v1；--dry-run 先看会传什么
+  node scripts/web-assets.mjs publish        # 传到 GitHub Release web-assets-v1；--dry-run 先看会传什么
   ```
 
-  发布后素材与模型就是公开可下载的（仓库是 public），所以由维护者决定何时发布。资源内容变了（题目素材、Pyodide 版本）
-  要重跑这两步并重新部署网页（清单 `web/src/data/web-assets.json` 随代码提交）：Release 里的文件名带着内容哈希，
-  重复发布只上传变过的文件。
-- 想把资源放到别处（国内访问更快）：`node scripts/web-assets.mjs publish --dry-run --stage <目录>` 会按 Release 的命名
-  把文件铺平到一个目录，把整个目录（或 `.web-assets/` 原样的目录结构）放到任意静态空间，然后在界面里填上它的地址。
+  上传后素材与模型就是公开可下载的（仓库是 public），所以由维护者决定何时上传。资源内容变了（题目素材、Pyodide 版本）
+  重跑这两步并推送代码（清单 `web/src/data/web-assets.json` 随代码提交）：Release 里的文件名带着内容哈希，重复上传只传变过的文件。
+- Release 只是存放的地方，它的附件不带跨域头，浏览器不能直接下载。所以每次部署时 `pages.yml` 会用
+  `node scripts/web-assets.mjs fetch` 把资源取回来放进站点的 `assets/` 目录，随网页一起发布（站点因此约 330MB）。
+  Release 里缺文件时部署会失败，不会发布一个取不到资源的站点。
+- 想把网页放到别的静态空间（国内访问更快）：`BASE_PATH=/ npm run build:web`，再 `node scripts/web-assets.mjs fetch --to dist-web/assets`
+  （本地有 `.web-assets/` 时用 `WEB_ASSETS=1 npm run build:web` 也可以），把整个 `dist-web/` 上传过去。
+  只想换资源地址的话，把 `.web-assets/` 原样的目录结构放到任意静态空间，在界面里填上它的地址。
 
 ## 桌面应用：下载安装
 

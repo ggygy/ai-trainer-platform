@@ -1,12 +1,12 @@
 // 网页版浏览器 Python 运行时的端到端测试：无头浏览器里把 20 道代码题填入参考答案、在浏览器里从头运行，按核对项评判。
-// 运行：npm run test:runtime [-- --cold] [--only=1.1.1,2.2.3] [--no-ui] [--ui-only] [--base=地址] [--release-fallback]
+// 运行：npm run test:runtime [-- --cold] [--only=1.1.1,2.2.3] [--no-ui] [--ui-only] [--base=地址] [--self-only]
 // 前提：① 开发服务器已起（npm run dev:web，端口 5173）；② 资源目录已生成（node scripts/web-assets.mjs sync，参数见脚本头部）。
 // 内容：① 调试页 dev/harness.html 连跑 20 题（同一个页面、同一个运行时，换题不换线程）；
 //       ② 正式界面走一遍：填空 → 检查答案 → 从头运行 → 输出与核对结论落库；填错一处 → 报错定位到行；手机尺寸下「运行验证」。
 // --cold：每道题新开一个浏览器上下文（缓存是空的），量到的是这道题第一次打开的真实开销（走开发服务器本地的资源目录）。
 // --base=地址：正式界面从别的地址打开（比如生产构建的预览服务，部署在子路径时带全路径）；只能配合 --ui-only（调试页不进构建产物）。
-// --release-fallback：模拟「本站没有资源目录」的部署——把镜像上的非脚本资源也拦掉，只留模块脚本，
-//   其余（解释器、标准库、库、素材、字体）必须由构建时 VITE_ASSETS_RELEASE 指定的 Release 兜底来源提供。
+// --self-only：把公开镜像全部拦掉，所有资源（含模块脚本）都必须由站点自己的 assets/ 目录提供——GitHub Pages 就是这样部署的
+//   （资源随网页一起发布，与页面同源）。对着生产构建测之前先 node scripts/web-assets.mjs fetch --to dist-web/assets。
 import assert from "node:assert";
 import { createRequire } from "node:module";
 import { launchBrowser, trackJsErrors } from "./browser.mjs";
@@ -17,7 +17,7 @@ const blanks = require("../../src/data/practicalBlanks.json").blanks;
 
 const args = process.argv.slice(2);
 const BASE = (args.find((a) => a.startsWith("--base="))?.slice(7) ?? "http://localhost:5173").replace(/\/?$/, "/");
-const RELEASE_FALLBACK = args.includes("--release-fallback");
+const SELF_ONLY = args.includes("--self-only");
 const COLD = args.includes("--cold");
 const NO_UI = args.includes("--no-ui");
 const UI_ONLY = args.includes("--ui-only");
@@ -68,8 +68,8 @@ async function precheck() {
     console.log(`${BASE} 打不开：先起服务（开发用 npm run dev:web；生产构建用 npm run preview:web 或任意静态服务器）`);
     process.exit(2);
   }
-  if (!(await reachable(BASE + "assets/manifest.json")) && !RELEASE_FALLBACK) {
-    console.log("✗ /assets/ 下没有资源目录：先运行 node scripts/web-assets.mjs sync 生成 .web-assets/（参数见脚本头部），开发服务器会自动把它挂到 /assets/");
+  if (!(await reachable(BASE + "assets/manifest.json"))) {
+    console.log("✗ /assets/ 下没有资源目录：开发时先运行 node scripts/web-assets.mjs sync 生成 .web-assets/（参数见脚本头部），开发服务器会自动把它挂到 /assets/；\n  对着生产构建测时先 node scripts/web-assets.mjs fetch --to dist-web/assets");
     process.exit(2);
   }
 }
@@ -166,11 +166,9 @@ async function uiFlow(browser, jsErrors) {
     return `${BASE}?page=practical-exam&group=${a}.${b}&idx=${Number(c) - 1}`;
   };
   const QID = "2.1.4"; // 画图题：有图、有数值输出、有结果文件，跑得快（1.1.x 是把图存成文件，单元格输出里没有图）
-  /** 模拟「本站没有资源目录」：镜像上只留模块脚本，其余一律当作不存在 */
+  /** 镜像一律当作不存在：所有资源只能来自站点自己的 assets/ 目录（Pages 的部署形态） */
   const blockMirrors = (ctx) =>
-    RELEASE_FALLBACK
-      ? ctx.route((u) => /npmmirror\.com|jsdelivr\.net/.test(u.hostname) && !/\.mjs$/.test(u.pathname), (route) => route.abort())
-      : Promise.resolve();
+    SELF_ONLY ? ctx.route((u) => /npmmirror\.com|jsdelivr\.net/.test(u.hostname), (route) => route.abort()) : Promise.resolve();
   const refs = blanks[QID].ref;
   /** 等运行环境就绪（电脑端自动准备，手机端点了才准备） */
   const waitReady = async (page, label) => {

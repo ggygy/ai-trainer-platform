@@ -23,13 +23,14 @@
   模型文件只下载到推理线程，不写进虚拟文件系统。
 - **核对内核只有一套**（[0021](0021-practical-check-model.md)）：静态逐空比对不依赖 Python，任何设备即时可得；
   运行结果整理成与导入 .ipynb 相同的结构后走同一个 `mergeRun`。
-- **静态资源不进仓库**：Pyodide、库、素材、模型约 340MB，由 `scripts/web-assets.mjs sync` 在本机整理成资源目录。
-  运行时按固定优先级取：本机缓存 → 与应用放在一起的资源目录（或用户自己填的地址）→ 公开镜像（Pyodide 核心与库、
-  onnxruntime-web）→ 发布资源的 GitHub Release（素材、模型、字体的兜底）。每个文件核对大小与 sha256，
-  15 秒卡住即换来源。地址可在界面里换（`?assets=` 也可），构建时用 `VITE_ASSETS_RELEASE` 指定 Release。
+- **静态资源不进仓库**：Pyodide、库、素材、模型约 340MB，由 `scripts/web-assets.mjs sync` 在本机整理成资源目录，
+  `publish` 传到 GitHub Release `web-assets-v1` 存放。运行时按固定优先级取：本机缓存 → 与应用放在一起的资源目录
+  （或用户自己填的地址）→ 公开镜像（Pyodide 核心与库、onnxruntime-web）。每个文件核对大小与 sha256，
+  15 秒卡住即换来源。地址可在界面里换（`?assets=` 也可）。
 - **来源顺序不交给探测**：启动时的探测只用来给同级的几个镜像排先后、把完全连不上的来源往后放。
 - 纯 Python 包（openpyxl、imbalanced-learn 等）把 wheel 解包到 `sys.path`，不用 micropip。
-- 部署：`.github/workflows/pages.yml` 只构建 `web/` 发到 GitHub Pages；资源由人手动 `publish` 到 Release `web-assets-v1`。
+- 部署：`.github/workflows/pages.yml` 只构建 `web/` 发到 GitHub Pages；资源由人手动 `publish` 到 Release `web-assets-v1`，
+  部署时再由 `fetch` 取回来，随站点一起发布到 `assets/` 下（与页面同源）。
 
 放弃的方案：
 
@@ -37,6 +38,7 @@
 - Brython / Skulpt：没有科学计算栈，题目跑不起来。
 - 把运行时和素材打进仓库或安装包：体积太大，且素材与运行时的更新节奏和代码不同。
 - micropip 装包：要联网解析依赖，慢（0.1–4.7 秒），且发行版里没有的包照样要自己带。
+- 让运行时直接从 GitHub Release 下载素材：Release 的附件不带跨域头，浏览器读不了（上线后实测，见「修订」）。
 
 ## 后果
 
@@ -47,3 +49,13 @@
   所以资源地址必须可换，最稳的是把资源目录放到国内能直连的静态空间；浏览器里的库版本由 Pyodide 发行版决定，
   与桌面环境的版本不同，模型指标会有小出入（核对项因此区分「官方」与「参考实跑值」）；此后要同时维护
   桌面版（Jupyter 内核）与网页版（Pyodide）两套执行环境，靠同一份核对项兜底。
+
+## 修订
+
+- 2026-12-12（上线当天）：最初把发布资源的 GitHub Release 当作运行时的最后一个来源（构建时用 `VITE_ASSETS_RELEASE` 指定地址），
+  本机连不上 github.com，发布前没能实测。上线后用无头浏览器实测：Release 附件的响应**不带跨域头**，`fetch` 读不了
+  （同一地址 `no-cors` 能通，说明是跨域被拒而不是网络不通）；GitHub Pages 自身的响应带 `access-control-allow-origin: *`。
+  于是把 Release 降为单纯的存储：`pages.yml` 部署时用 `web-assets.mjs fetch` 把资源取回来、还原成目录结构，
+  放进站点的 `assets/` 随网页一起发布，运行时不再有 Release 这个来源。代价是站点从几 MB 变成约 330MB、
+  每次部署多取回一次资源，换来的是不依赖任何跨域配置。同日实测本机到 github.io 只有约 1KB/s，
+  大陆网络的可达性问题仍在，所以「运行资源地址」必须一直可换。

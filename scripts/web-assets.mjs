@@ -9,13 +9,16 @@
 //       校验资源目录里每个文件的大小与 sha256，打印每道题首次打开要下载多少。
 //   node scripts/web-assets.mjs manifest
 //       只按现有的资源目录重新生成两份清单（清单的算法改了时用，不下载）。
-//   node scripts/web-assets.mjs publish [--out 输出目录] [--tag web-assets-v1] [--dry-run] [--stage 目录]
+//   node scripts/web-assets.mjs publish [--out 输出目录] [--tag web-assets-v1] [--dry-run]
 //       发布到 GitHub Release（仓库取 git remote origin；需要 gh 已登录）。Release 里的文件是平铺的，名字用 releaseName
 //       转成 ASCII 并带上内容哈希（应用清单里记着对应关系）：名字相同就是内容相同，所以 Release 里已经有的直接跳过，
 //       内容变了的文件以新名字传上去（旧文件可以手动删），manifest.json 也传一份。
 //       发布后素材与模型就是公开可下载的了（仓库是 public），所以这一步由人来决定什么时候跑。
-//       --dry-run 只列出要传什么；--stage 目录 另把文件按 Release 的命名铺平到该目录（自己放到别的静态空间时用）。
-//       网页构建时带 VITE_ASSETS_RELEASE=<Release 下载地址>，运行时找不到本站的 assets/ 目录就去那里取（.github/workflows/pages.yml 已带）。
+//       --dry-run 只列出要传什么。Release 只是存放的地方：它的附件不带跨域头，浏览器不能直接从那儿下载。
+//   node scripts/web-assets.mjs fetch [--to 输出目录] [--tag web-assets-v1] [--flat 目录] [--repo 账号/仓库]
+//       把 Release 里的资源取回来，还原成资源目录的结构（默认输出到 dist-web/assets/），随网页一起发布——
+//       .github/workflows/pages.yml 部署时先跑这一步，资源就与页面同源了。以应用清单为准逐个核对大小与 sha256，
+//       不对的删掉重取，取不齐就不让部署；--flat 目录 是下载下来的平铺文件的存放处，重跑时已经对的不重复下载。
 //
 // 资源目录里的路径就是运行时（web/src/lib/runtime/assets.ts）拼地址用的路径：
 //   pyodide/…  Pyodide 核心与 wheel     pypi/…  纯 Python 包的 wheel     ort/…  onnxruntime-web
@@ -34,7 +37,7 @@ const OUT_DEFAULT = join(ROOT, ".web-assets");
 const MANIFEST_APP = join(ROOT, "web/src/data/web-assets.json");
 const FONT = "fonts/atp-sans-sc.otf";
 const FONT_FILE = join(ROOT, "web/public/assets", FONT);
-/** 资源发布在哪个 Release（tag）；网页构建时 VITE_ASSETS_RELEASE 指向它的下载地址 */
+/** 资源存放在哪个 Release（tag）：publish 传上去，fetch 取回来 */
 const RELEASE_TAG = "web-assets-v1";
 
 const PYODIDE = "314.0.8";
@@ -78,13 +81,14 @@ const usage = `网页版运行时资源
   node scripts/web-assets.mjs sync    [--materials 素材目录] [--seed 已有镜像目录] [--out 输出目录]   建本地资源目录并生成清单
   node scripts/web-assets.mjs check   [--out 输出目录]                                              校验完整性
   node scripts/web-assets.mjs manifest                                                             只重新生成清单
-  node scripts/web-assets.mjs publish  [--out 输出目录] [--tag web-assets-v1] [--dry-run] [--stage 目录]  发布到 GitHub Release`;
+  node scripts/web-assets.mjs publish  [--out 输出目录] [--tag web-assets-v1] [--dry-run]           传到 GitHub Release（当存储）
+  node scripts/web-assets.mjs fetch    [--to 输出目录] [--tag web-assets-v1] [--flat 目录]           从 Release 取回，还原成资源目录`;
 
 /**
  * Release 里的文件是平铺的，名字只能是 ASCII（GitHub 会把中文之类的字符从文件名里去掉）：斜杠换成 __，
  * 其余不在安全集合里的字符换成 _，末尾接一段内容哈希。名字跟着内容变：Release 里的同名文件一定是同一份内容，
  * 发布时「已经有的跳过」才不会漏掉内容改过的文件；转写过字符的路径之间也不会撞名。
- * 应用清单（web/src/data/web-assets.json）里记着每个路径对应的这个名字，运行时按它拼 Release 的下载地址。
+ * 应用清单（web/src/data/web-assets.json）里记着每个路径对应的这个名字：publish 按它起名，fetch 按它认回来。
  */
 const HASH_SUFFIX = 8;
 const releaseName = (path, sha256) => `${path.replaceAll("/", "__").replace(/[^A-Za-z0-9._-]/g, "_")}.${sha256.slice(0, HASH_SUFFIX)}`;
@@ -393,7 +397,7 @@ function remoteRepo() {
   return `${m[1]}/${m[2]}`;
 }
 
-async function publish({ outDir, tag, dryRun, stage }) {
+async function publish({ outDir, tag, dryRun }) {
   const manifestFile = join(outDir, "manifest.json");
   if (!existsSync(manifestFile)) die(`没有 ${manifestFile}：先运行 sync`);
   const { files } = JSON.parse(readFileSync(manifestFile, "utf8"));
@@ -417,13 +421,6 @@ async function publish({ outDir, tag, dryRun, stage }) {
   // 清单里也写上 release 名：铺平之后目录结构没有了，光看文件名认不出是哪个资源
   const withNames = Object.fromEntries(items.map((i) => [i.path, { ...files[i.path], release: i.name }]));
   const releaseManifest = JSON.stringify({ version: 1, note: "网页版运行时资源清单（Release 布局：files 的键是资源路径，release 是这里的文件名）", files: withNames }, null, 1) + "\n";
-
-  if (stage) {
-    mkdirSync(stage, { recursive: true });
-    for (const i of items) copyFileSync(i.file, join(stage, i.name));
-    writeFileSync(join(stage, "manifest.json"), releaseManifest);
-    console.log(`✓ 已按 Release 的命名铺平到 ${stage}`);
-  }
   if (dryRun) return;
 
   const repo = remoteRepo();
@@ -456,7 +453,52 @@ async function publish({ outDir, tag, dryRun, stage }) {
   // manifest.json 每次都重传：内容变了（素材、Pyodide 版本）的文件名字也变了，要重新部署网页才会用上新的名字
   if (have.size && items.some((i) => !have.has(i.name)))
     console.log("  有内容变过的文件是以新名字传的：提交新的 web/src/data/web-assets.json 并重新部署网页后才生效；Release 里旧名字的文件不影响使用，可以删掉");
-  console.log(`  网页构建时带 VITE_ASSETS_RELEASE=https://github.com/${repo}/releases/download/${tag}/`);
+  console.log("  Release 只是存放的地方（附件不带跨域头，浏览器不能直接下载）：部署时 pages.yml 会用 fetch 取回来随网页一起发布");
+}
+
+/**
+ * 把 Release 里的资源取回来，还原成资源目录的目录结构。部署时用（pages.yml）：资源随网页一起发布、与页面同源，
+ * 浏览器才取得到——Release 的附件不带跨域头（2026-12-12 实测），把 Release 地址直接交给运行时是不行的。
+ * 以应用清单为准：清单里的文件都要取到，并且大小与 sha256 对得上，否则不让部署（运行时也是按这份清单核对的）。
+ */
+async function fetchRelease({ to, tag, repo, flat }) {
+  const app = JSON.parse(readFileSync(MANIFEST_APP, "utf8")).files;
+  const entries = Object.entries(app).sort(([a], [b]) => a.localeCompare(b));
+  const flatFile = (info) => join(flat, info.release);
+  const good = async (info) => existsSync(flatFile(info)) && (await fileOk(flatFile(info), info.size, info.sha256));
+  mkdirSync(flat, { recursive: true });
+  // 先看平铺目录里已经有哪些是对的（重跑时不重复下载）；不完整或不对的删掉，否则重新下载会被同名文件挡住
+  let missing = [];
+  for (const [path, info] of entries) {
+    if (await good(info)) continue;
+    rmSync(flatFile(info), { force: true });
+    missing.push(path);
+  }
+  for (let round = 1; missing.length && round <= 3; round++) {
+    if (round > 1) await new Promise((done) => setTimeout(done, 5000));
+    console.log(`从 Release ${tag} 取 ${missing.length} 个文件${round > 1 ? `（第 ${round} 轮）` : ""}…`);
+    // --pattern 按文件名精确匹配；名字里只有字母数字和 ._ -，不会被当成通配符
+    gh(["release", "download", tag, "--repo", repo, "--dir", flat, "--skip-existing", ...missing.flatMap((p) => ["--pattern", app[p].release])]);
+    const still = [];
+    for (const path of missing) {
+      if (await good(app[path])) continue;
+      rmSync(flatFile(app[path]), { force: true });
+      still.push(path);
+    }
+    missing = still;
+  }
+  if (missing.length) {
+    die(`有 ${missing.length} 个文件没能从 Release ${tag} 取到（${missing.slice(0, 5).join("、")}${missing.length > 5 ? " 等" : ""}）：先确认运行过 publish；重新运行 fetch 会接着取`);
+  }
+  for (const [path, info] of entries) {
+    mkdirSync(dirname(join(to, path)), { recursive: true });
+    copyFileSync(flatFile(info), join(to, path));
+  }
+  const files = Object.fromEntries(entries.map(([path, { size, sha256 }]) => [path, { size, sha256 }]));
+  writeFileSync(join(to, "manifest.json"), JSON.stringify({ version: 1, note: "网页版运行时资源清单：路径相对资源根目录（由 scripts/web-assets.mjs fetch 从 Release 还原）", files }, null, 1) + "\n");
+  const total = entries.reduce((n, [, info]) => n + info.size, 0);
+  const shown = relative(ROOT, to);
+  console.log(`✓ ${shown.startsWith("..") ? to : shown}：${entries.length} 个文件，共 ${mb(total)}（取自 Release ${tag}，大小与 sha256 都已核对）`);
 }
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -467,14 +509,21 @@ const arg = (name, fallback) => {
   const next = rest[rest.indexOf(name) + 1];
   return next && !next.startsWith("--") ? next : fallback;
 };
-const stageArg = arg("--stage", undefined);
 const opts = { outDir: resolve(ROOT, arg("--out", OUT_DEFAULT)), seed: arg("--seed", process.env.WEB_ASSETS_SEED), materials: resolve(arg("--materials", process.env.MATERIALS ?? "")) };
-const stageDir = stageArg ? resolve(stageArg) : undefined;
 if (cmd === "sync") await sync(opts);
 else if (cmd === "check") await check(opts);
 else if (cmd === "manifest") await manifest(opts);
-else if (cmd === "publish") await publish({ outDir: opts.outDir, tag: arg("--tag", RELEASE_TAG), dryRun: rest.includes("--dry-run"), stage: stageDir });
-else {
+else if (cmd === "publish") await publish({ outDir: opts.outDir, tag: arg("--tag", RELEASE_TAG), dryRun: rest.includes("--dry-run") });
+else if (cmd === "fetch") {
+  const tag = arg("--tag", RELEASE_TAG);
+  await fetchRelease({
+    to: resolve(ROOT, arg("--to", join("dist-web", "assets"))),
+    tag,
+    flat: resolve(arg("--flat", join(tmpdir(), `atp-web-assets-flat-${tag}`))),
+    // CI 上没有 git remote，GitHub Actions 会给 GITHUB_REPOSITORY
+    repo: arg("--repo", process.env.GITHUB_REPOSITORY) ?? remoteRepo(),
+  });
+} else {
   console.log(usage);
   process.exit(cmd ? 1 : 0);
 }

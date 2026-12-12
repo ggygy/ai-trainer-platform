@@ -4,8 +4,9 @@
 //
 // 资源路径相对「资源根目录」（如 pyodide/pandas-….whl、materials/3.2.2/mnist.onnx），大小与校验值见 web/src/data/web-assets.json。
 // 能提供某个路径的地址叫一个来源，按优先级依次去试：与应用放在一起的资源目录（或自己填的地址）是首选，其次是几个公开镜像——
-// npm 镜像上只有 Pyodide 的三个核心文件（国内快），jsDelivr 有完整发行版；排在最后的兜底是发布资源的 GitHub Release
-// （构建时用 VITE_ASSETS_RELEASE 指定，素材、模型、字体主要靠它），没有指定就没有这个来源。
+// npm 镜像上只有 Pyodide 的三个核心文件（国内快），jsDelivr 有完整发行版；素材、模型、字体只有自己的资源目录有。
+// GitHub Release 不能当来源：它的附件不带跨域头，浏览器读不了（2026-12-12 实测）。所以 Release 只当大文件的存储，
+// 部署时用 scripts/web-assets.mjs fetch 取回来，随网页一起发布到站点的 assets/ 下，与页面同源。
 // 网络会无预警停住（jsDelivr 在国内尤其明显），所以：15 秒没有响应、或读的过程中 15 秒没有新数据就中止换下一个来源，
 // 来源支持断点续传就接着已收到的字节继续，下完核对大小与 sha256，成功的放进 Cache Storage。
 import manifest from "../../data/web-assets.json";
@@ -23,13 +24,8 @@ export type AssetSource = {
   tier: number;
   /** 与应用同源：页面本身就是从它那儿来的，不必靠探测判断连不连得上 */
   sameOrigin: boolean;
-  /** 文件是平铺的 ASCII 名而不是目录结构（GitHub Release）：名字取自清单的 release 字段 */
-  flat?: boolean;
 };
-type FileInfo = { size: number; sha256: string; release: string };
-
-/** 构建时指定：发布资源的 GitHub Release 下载地址（以 / 结尾），见 scripts/web-assets.mjs publish；没指定就不设这个来源 */
-const RELEASE: string = import.meta.env.VITE_ASSETS_RELEASE ?? "";
+type FileInfo = { size: number; sha256: string };
 
 const JSDELIVR = ["https://testingcf.jsdelivr.net", "https://cdn.jsdelivr.net", "https://gcore.jsdelivr.net"];
 const CONNECT_MS = 15_000;
@@ -44,8 +40,6 @@ const PROGRESS_MS = 120;
 const nativeFetch: typeof fetch = globalThis.fetch.bind(globalThis);
 let sources: AssetSource[] = [];
 let files: Record<string, FileInfo> = {};
-/** 平铺来源的反查表：Release 里的文件名 → 资源路径 */
-const flatNames = new Map<string, string>();
 let cache: Cache | null = null;
 /** 没有 Cache Storage 时的退路：只留小文件 */
 const memory = new Map<string, Bytes>();
@@ -74,10 +68,6 @@ function buildSources(bases: string[]): AssetSource[] {
   JSDELIVR.forEach((h, i) => list.push({ id: `jsdelivr-pyodide-${i}`, base: `${h}/${pyodide}`, root: "pyodide/", probe: "pyodide/pyodide-lock.json", tier: 60, sameOrigin: false }));
   list.push({ id: "npm-ort", base: `https://registry.npmmirror.com/onnxruntime-web/${manifest.ort}/files/dist/`, root: "ort/", probe: "ort/ort-wasm-simd-threaded.mjs", tier: 70, sameOrigin: false });
   JSDELIVR.forEach((h, i) => list.push({ id: `jsdelivr-ort-${i}`, base: `${h}/npm/onnxruntime-web@${manifest.ort}/dist/`, root: "ort/", probe: "ort/ort-wasm-simd-threaded.mjs", tier: 80, sameOrigin: false }));
-  // 兜底：排在镜像后面，镜像没有的（素材、模型、字体）才轮到它。模块脚本（.mjs）不从这里取：
-  // 入口脚本会按目录名去 import 同目录的其它脚本（Pyodide 的 pyodide.asm.mjs、onnxruntime 的胶水脚本），
-  // 平铺的文件名对不上；这几个脚本镜像上都有
-  if (RELEASE) list.push({ id: "release", base: RELEASE, root: "", only: /^(?!.*\.mjs$)/, probe: "manifest.json", tier: 90, sameOrigin: false, flat: true });
   return list;
 }
 
@@ -85,8 +75,6 @@ function buildSources(bases: string[]): AssetSource[] {
 export function configureAssets(bases: string[]): void {
   sources = buildSources(bases);
   files = manifest.files as Record<string, FileInfo>;
-  flatNames.clear();
-  for (const [path, info] of Object.entries(files)) flatNames.set(info.release, path);
   void openAssetCache().then((c) => {
     cache = c;
   }, () => {});
@@ -97,9 +85,7 @@ export function setProgressListener(cb: typeof progress): void {
 }
 
 const serves = (s: AssetSource, path: string) => path.startsWith(s.root) && (!s.only || s.only.test(path.slice(s.root.length)));
-/** 平铺来源按清单里记的文件名拼地址；不在清单里的只有探测用的 manifest.json，它就用自己的名字 */
-const urlFor = (s: AssetSource, path: string) =>
-  s.base + (s.flat ? (files[path]?.release ?? path) : path.slice(s.root.length).split("/").map(encodeURIComponent).join("/"));
+const urlFor = (s: AssetSource, path: string) => s.base + path.slice(s.root.length).split("/").map(encodeURIComponent).join("/");
 
 /** 任意来源的地址 → 资源路径；不是资源地址返回 null。不看 only：地址落在哪个来源的范围内就归到哪个路径，再去别的来源找 */
 export function canonicalPath(url: string): string | null {
@@ -107,9 +93,7 @@ export function canonicalPath(url: string): string | null {
   for (const s of sources) {
     if (!clean.startsWith(s.base)) continue;
     try {
-      const rel = decodeURIComponent(clean.slice(s.base.length));
-      if (s.flat) return flatNames.get(rel) ?? null;
-      const path = s.root + rel;
+      const path = s.root + decodeURIComponent(clean.slice(s.base.length));
       return path && !path.includes("/../") ? path : null;
     } catch {
       return null;

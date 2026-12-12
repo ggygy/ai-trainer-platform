@@ -4,9 +4,11 @@
 #
 # 代码题的运行时资源（Pyodide、库、素材、模型等约 340MB）不在仓库里：由本机运行
 #   node scripts/web-assets.mjs publish
-# 发到 GitHub Release web-assets-v1。构建时用 VITE_ASSETS_RELEASE 把这个 Release 的下载地址编进网页，
-# 运行时找不到本站的 assets/ 目录就去那里取（之后还能在界面里换成别的地址）。
-# 注意：发布资源后素材与模型就是公开可下载的了，这一步由人来决定。
+# 传到 GitHub Release web-assets-v1 存放。Release 的附件不带跨域头，浏览器不能直接下载，所以部署时用
+#   node scripts/web-assets.mjs fetch
+# 把资源取回来放进 dist-web/assets/，随网页一起发布——资源与页面同源。Release 里缺文件时这一步会失败，
+# 不会发布一个取不到资源的站点。
+# 注意：publish 之后素材与模型就是公开可下载的了，这一步由人来决定。
 name: 网页版部署
 
 on:
@@ -41,7 +43,11 @@ jobs:
       - run: npm run build:web
         env:
           BASE_PATH: ${{ vars.BASE_PATH || format('/{0}/', github.event.repository.name) }}
-          VITE_ASSETS_RELEASE: https://github.com/${{ github.repository }}/releases/download/web-assets-v1/
+
+      - name: 取运行时资源（Release web-assets-v1 → dist-web/assets/，随网页一起发布）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/web-assets.mjs fetch --to dist-web/assets
 
       - uses: actions/configure-pages@v5
 

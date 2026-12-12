@@ -106,7 +106,7 @@ export default function AssetSettings() {
         </div>
         <div className="text-xs text-ink2 leading-relaxed">
           代码题要在浏览器里运行，需要下载 Python 运行环境、用到的库和题目素材（每道题第一次约 20～140MB，下载过一次就留在本机）。
-          默认从本站的 <span className="font-mono">assets/</span> 目录下载，没有的再找发布资源的 GitHub Release 和公共镜像；一直很慢或失败的话，可以填自己的资源目录。
+          默认从本站的 <span className="font-mono">assets/</span> 目录下载，没有的再找公共镜像；一直很慢或失败的话，可以填自己的资源目录。
         </div>
         <label htmlFor="asset-bases" className="text-xs text-ink2">
           自定义资源目录（每行一个，按顺序尝试；留空用默认）

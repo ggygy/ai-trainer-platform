@@ -1,5 +1,5 @@
 // 核对逻辑的自动检查：拿 scripts/fixtures/ 里的样例过一遍判分内核，断言结论符合预期（桌面应用、网页版、离线脚本共用这一套内核）。
-// 另外检查两个给网页版作答器用的纯函数：语法高亮的分词、空位输入的辅助（括号引号配对、粘贴整理）。
+// 另外检查三个纯函数：语法高亮的分词、空位输入的辅助（括号引号配对、粘贴整理）、题目背景的排版（40 道题逐字核对）。
 // 运行：npm run test:grade            纯静态，不需要 Python
 //      npm run test:grade -- --run    另外在本机 Python 里实跑 1.1.1 的两个样例（需要应用装好的环境，见 grade-practical.ts 的 --run）
 import { execFileSync } from "node:child_process";
@@ -9,8 +9,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import pointsJson from "../../src/data/practicalPoints.json";
+import tasksJson from "../../src/data/practicalTasks.json";
 import type { Store } from "../../src/lib/api";
 import { backspace, displayWidth, insertChar, tidyPaste, typeChar } from "../../src/lib/notebook/blank-edit";
+import { layoutBackground, type BackgroundBlock, type BackgroundFields, type BackgroundList, type BackgroundText } from "../../src/lib/practical/background";
 import { buildBackup, mergeBackup, mergeSummary, parseBackup } from "../../src/lib/backup";
 import { checkNotebook } from "../../src/lib/notebook/check";
 import { extractFills, fillCode } from "../../src/lib/notebook/cloze";
@@ -481,6 +483,61 @@ group("学习数据的导出 / 导入");
   const f = insertChar("", 0, 0, "[");
   const g = insertChar("ab", 1, 1, "_");
   check("输入条的符号键：括号引号走配对规则，其余原样插入", same(f, { value: "[]", caret: 1 }) && same(g, { value: "a_b", caret: 2 }), [f, g]);
+}
+
+// ── 题目背景的排版（桌面版与网页版的实操页共用）──────────────────────────────
+// 官方任务书的背景是从 PDF 提取的，卡片标题写的是「官方原文」：排完版必须与原文逐字相同，只认得出结构的才排成列表
+{
+  group("题目背景的排版");
+  const squash = (s: string) => s.replace(/\s+/g, "");
+  const words = (b: BackgroundBlock) =>
+    b.kind === "text" ? b.text : b.kind === "fields" ? b.items.map((i) => i.name + i.colon + i.desc).join("") : b.items.map((i) => (i.marker ?? "") + (i.label ?? "") + (i.colon ?? "") + i.text).join("");
+  const layout = Object.entries(tasksJson).map(([q, t]) => ({ q, source: t.background ?? "", blocks: layoutBackground(t.background ?? "") }));
+  const of = (q: string) => layout.find((x) => x.q === q)!;
+  const lists = (q: string) => of(q).blocks.filter((b): b is BackgroundList => b.kind === "list");
+  const fields = (q: string) => (of(q).blocks.find((b): b is BackgroundFields => b.kind === "fields"))?.items ?? [];
+
+  const changed = layout.filter((x) => squash(x.blocks.map(words).join("")) !== squash(x.source)).map((x) => x.q);
+  check("40 道题的背景排完版后与原文逐字相同（不计空白）", layout.length === 40 && changed.length === 0, changed);
+  const dataSets = ["1.1.1", "1.1.2", "1.1.3", "1.1.4", "1.1.5"];
+  check("1.1.x 的五张字段表都认出来了，别的题没有被误认", dataSets.every((q) => fields(q).length >= 5) && layout.filter((x) => fields(x.q).length).length === 5);
+  const f114 = fields("1.1.4");
+  check(
+    "1.1.4 的字段表：10 个字段，名称与说明对得上",
+    f114.length === 10 && f114[0].name === "UserID" && f114[0].colon === ":" && f114[0].desc === "用户ID" && f114[9].name === "LoginFrequency" && f114[9].desc === "登录频率（每日、每周、每月）",
+    f114,
+  );
+  const f113 = fields("1.1.3");
+  check("1.1.3 的字段表：说明里的「0: 否，1: 是」不会被当成字段", f113.length === 9 && f113.some((i) => i.name === "Default" && i.desc === "是否违约（0: 否，1: 是）"), f113.map((i) => i.name));
+  const flows = ["3.2.1", "3.2.2", "3.2.3", "3.2.4"];
+  check(
+    "3.2.x 的「1)…； 2)…」排成带编号的四步，编号留原文",
+    flows.every((q) => lists(q).length === 1 && lists(q)[0].items.length === 4 && lists(q)[0].items[0].marker === "1)" && lists(q)[0].items[0].text.startsWith("加载")),
+    flows.map((q) => lists(q)[0]?.items.map((i) => i.marker)),
+  );
+  check("3.2.1 第 3 步的内容", lists("3.2.1")[0].items[2].marker === "3)" && lists("3.2.1")[0].items[2].text === "使用“resnet.onnx”模型对加载的图片进行识别；", lists("3.2.1")[0].items[2]);
+  const l421 = lists("4.2.1");
+  check(
+    "4.2.1 前后两个列表都认出来了：先是四句一条的目标，再是带标签的五条业务需求",
+    l421.length === 2 && l421[0].items.length === 4 && l421[0].items.every((i) => i.marker === undefined && i.label === undefined) && l421[1].items.length === 5 && l421[1].items[0].label === "顾客行为分析" && l421[1].items[0].colon === "：" && l421[1].items[0].text.startsWith("收集顾客购物习惯"),
+    l421.map((l) => l.items.length),
+  );
+  check(
+    "4.2.x 的目标 / 业务需求都排成带标签的条目",
+    ["4.2.2", "4.2.3", "4.2.4", "4.2.5"].every((q) => lists(q).length === 1 && lists(q)[0].items.length >= 4 && lists(q)[0].items.every((i) => i.label !== undefined && i.label.length <= 16)),
+  );
+  check("短的背景原样一段（1.2.2）", of("1.2.2").blocks.length === 1 && of("1.2.2").blocks[0].kind === "text");
+  check("分号后面没有空格的并列句不硬拆成列表（1.2.1）", of("1.2.1").blocks.length === 1 && of("1.2.1").blocks[0].kind === "text");
+  check("3.2.5 的引导句后面没有条目，不当列表", of("3.2.5").blocks.length === 2 && lists("3.2.5").length === 0);
+  check("1.1.5：叙述、字段引导句、字段表、任务交代四块（引导句前原文没有空格）", JSON.stringify(of("1.1.5").blocks.map((b) => b.kind)) === JSON.stringify(["text", "text", "fields", "text"]));
+  const t212 = of("2.1.2").blocks.filter((b): b is BackgroundText => b.kind === "text");
+  check("「现要求…」紧贴在句号后面也另起一段（2.1.2）", of("2.1.2").blocks.length === 2 && t212.length === 2 && t212[1].text.startsWith("现要求") && !t212[0].text.includes("现要求"), t212.map((b) => b.text.slice(-12)));
+  check("4.2.4 最长的一道：6 条业务需求一条不少", lists("4.2.4")[0].items.length === 6 && lists("4.2.4")[0].items[5].label === "持续学习与更新");
+  check("空背景不产出任何块", layoutBackground("  \n ").length === 0);
+  check(
+    "凑不够三条的不当列表；只有一个字段的不是字段表",
+    layoutBackground("原因包括：甲。乙。").length === 1 && layoutBackground("数据包含以下字段： a: 甲 说明文字 b: 乙").length === 1,
+  );
 }
 
 // ── 可选：本机实跑 ─────────────────────────────────────────────────────────

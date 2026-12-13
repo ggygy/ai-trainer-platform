@@ -20,7 +20,7 @@ npm run build          # tsc（严格模式）+ vite 生产构建 —— 交付�
 npm run test:ui        # playwright-core + 系统 Edge 无头 E2E（10 场景，需 vite dev 已在 1420 运行；T5 含实操核对，T8 含导出 / 导入）
 npm run test:full      # 全真模考完整回归：导入答案→官方卷 190 题全答→判分 100→落库（同样需 vite dev）
 npm run grade -- <文件>  # 实操答案离线核对：.ipynb / Jupyter 导出的 HTML / 简答 .txt / 桌面版导出的 JSON（--help 看全部选项）
-npm run test:grade     # 实操核对逻辑的自动检查（120 项，含学习数据导入导出、语法高亮的分词、空位输入的按键规则；纯静态，-- --run 另在本机环境实跑 1.1.1 的两个样例）
+npm run test:grade     # 实操核对逻辑的自动检查（136 项，含学习数据导入导出、语法高亮的分词、空位输入的按键规则、题目背景的排版；纯静态，-- --run 另在本机环境实跑 1.1.1 的两个样例）
 npm run dev:web        # 纯网页版 dev（vite，端口 5173；手机在同一局域网访问加 -- --host）
 npm run build:web      # 网页版类型检查 + 生产构建 → dist-web/（部署在子路径时 BASE_PATH=/repo/ npm run build:web）
 npm run preview:web    # 预览 dist-web（端口 4173）
@@ -73,11 +73,13 @@ src/
                          # blank-edit.ts：空位输入的按键规则（纯函数）：括号引号自动配对、退格删掉空的一对、粘贴的多行并成一行、显示宽度（中文算 2）
     shortanswer/         # 简答 / 填空核对：keys 提取关键词、match 要点对照（要点名、数值、关键词、相似度、区分词）、score 按官方口径估分
     practical/specs.ts   # 实操核对规格数据的唯一入口（判分逻辑是纯函数，不 import JSON，规格由调用方传入）
+    practical/background.ts # 题目背景的排版：把 PDF 提取时压成一段的文字还原成段落、字段表（1.1.x）、条目列表（3.2.x 的步骤、4.2.x 的目标 / 需求）；只调空白与分组，逐字不改
     practical/records.ts # 核对结果在 store 里的类型（practice[qKey].check：short / fills / code 三种，可并存）
   pages/                 # 8 个页面组件；深链接 ?page=<id>&paper=official&group=2.2&idx=0&ref=1
                          # 共享页面是手机优先 + lg:（≥1024px）电脑布局；Dashboard / Guide / PracticalTrain 带 web 可选属性，网页版里隐藏本机环境相关入口
   components/            # ui.tsx 基础件、exam-ui.tsx 考试件、ExamReview 答题回顾（考后逐题对照/错题展开/场次回看共用）、Sidebar（底部含检查更新入口）、UpdateModal 更新弹窗
     practical/           # 实操页的核对卡片：ShortAnswerCheck 要点核对（含 AnswerPrompt 答题卷要求）、OutlineFill 填空、NotebookImportCheck 导入 .ipynb / HTML、DatasetTable 数据集（按需加载，失败时给提示和重试）、check-ui 共用小件
+                         # QuestionBackground 题目背景（桌面版与网页版共用）：默认只露出开头 4 行、底部渐隐，量出来放不下才给「展开全文」；内容按 lib/practical/background.ts 排版
 src-tauri/src/commands/  # mod.rs 平台原语（shell_command：mac=zsh 登录壳 / win=cmd /C + CREATE_NO_WINDOW）
                          # env.rs 环境检测/安装（Python 优先 uv 托管：~/.local/bin/uv → uv python 3.13 → 应用专属 venv（mac ~/Library/Application Support/AI Trainer Prep/venv），检测/安装/Jupyter 一律 venv 优先，uv 失败回退系统 pip；（Python 候选探测：mac=python3，win=python→py -3→常见安装目录全路径回落；PEP 668 失败自动加 --break-system-packages；install_python 可应用内装 Python：win=winget/python.org 静默装、mac=下载官方 pkg 开图形安装器）
                          # jupyter.rs 子进程起停（端口 8889，stderr 流式解析 token；win 停止用 taskkill /T 杀进程树）
@@ -176,6 +178,10 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
 - **手机端文本输入字号 ≥16px**：iOS Safari / 微信内核聚焦小字号输入框会放大整个页面。`web/src/index.css` 里有一条
   小屏下的媒体查询统一兜底，不要再给输入框写 `!text-xs` 之类去覆盖它。唯一的例外是鼠标环境下的窄窗口（`(hover: hover) and (pointer: fine)`）：
   聚焦不会放大页面，代码格里的空位（`.blank-field`）与代码同字号。
+- **题目背景是「官方原文」**：卡片标题这么写，所以 `lib/practical/background.ts` 的排版只调整空白和分组，不能丢字、加字、改字
+  （`test:grade` 把 40 道题排完版逐字核对一遍）。它靠几条很窄的规则认结构（「包含以下字段：」后面的「字段名: 说明」、
+  「……包括：」后面凑够三条的条目、`1)` `2)` 编号），认不出来的原样成段——宁可不好看，也不乱断；加规则要同时在那组检查里补用例。
+  显示上默认只露出开头 4 行（底部渐隐 + 「展开全文」），别再给整段文字套一个固定高度的小滚动框。
 - **代码题的空位（作答器）**：
   - 测试标识 `blank-<序号>` 只给空位用——E2E 按 `[data-testid^="blank-"]` 数空位（1.1.1 是 22 个），别的东西（输入条、导航上的位置）
     要换前缀（现在是 `slot-sheet` / `slot-context` / `slot-pos`）。空位的 `id` 也是 `blank-<序号>`（导航靠 `getElementById` 聚焦）。

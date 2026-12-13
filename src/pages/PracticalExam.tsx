@@ -17,6 +17,7 @@ import { Card, CardHead, Badge, Btn, Ghost } from "../components/ui";
 import ShortAnswerCheck, { AnswerPrompt } from "../components/practical/ShortAnswerCheck";
 import OutlineFill from "../components/practical/OutlineFill";
 import NotebookImportCheck from "../components/practical/NotebookImportCheck";
+import QuestionBackground from "../components/practical/QuestionBackground";
 import { DatasetCard } from "../components/practical/DatasetTable";
 import { practicalTasks, QUESTION_GROUPS, taskSteps, type PracticalTask } from "../data/content";
 import { practicalRef } from "../lib/answers";
@@ -316,11 +317,7 @@ export default function PracticalExam({ initial }: { initial?: { groupId: string
                 官方考核时间 {official.minutes ?? "—"} 分钟{official.equipment ? ` · ${official.equipment}` : ""}
               </div>
             )}
-            {official?.background && (
-              <div className="text-[11px] leading-relaxed text-ink2 bg-surface2 rounded-lg p-2.5 max-h-24 overflow-y-auto selectable">
-                {official.background}
-              </div>
-            )}
+            {official?.background && <QuestionBackground key={qid} text={official.background} />}
             <div className="flex flex-col gap-2">
               {steps.map((s, i) => (
                 <div key={i} className="flex items-start gap-2.5">

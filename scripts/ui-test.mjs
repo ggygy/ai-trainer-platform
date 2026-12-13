@@ -177,6 +177,18 @@ async function launchBrowser() {
     await page.locator("button", { hasText: "开始练习" }).nth(3).click();
     await see("2.2.1");
     await noScroll("实操题页");
+    // 题目背景：长的默认只露出开头几行，点「展开全文」全部可见（不再有框内滚动），再点收起
+    const bgBox = page.getByTestId("question-background");
+    const bgHidden = () => bgBox.evaluate((el) => { const body = el.querySelector("[id]"); return body.scrollHeight - body.clientHeight; });
+    const bgToggle = page.getByTestId("background-toggle");
+    assert.equal(await bgToggle.getAttribute("aria-expanded"), "false", "长背景默认应收起");
+    assert.ok((await bgHidden()) > 0, "收起时应只露出开头几行");
+    await bgToggle.click();
+    assert.equal(await bgToggle.getAttribute("aria-expanded"), "true", "点「展开全文」应展开");
+    assert.ok((await bgHidden()) <= 1, "展开后应全部可见");
+    await noScroll("展开题目背景");
+    await bgToggle.click();
+    assert.equal(await bgToggle.getAttribute("aria-expanded"), "false", "再点一下应收起");
     await page.getByRole("button", { name: /展开官方参考代码/ }).click();
     await see("2.2.1.ipynb");
     await page.getByRole("button", { name: /收起答案/ }).click();

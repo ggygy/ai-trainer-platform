@@ -158,6 +158,30 @@ async function run() {
       await see("1.1.1");
       assert.ok(/page=practical-exam/.test(page.url()) && /group=1\.1/.test(page.url()) && /idx=0/.test(page.url()), `应进入 1.1.1 并落到地址栏，实际 ${page.url()}`);
       const sel = page.locator("select").first();
+      // 题目背景：长的默认只露出开头几行（不再有框内滚动条），点「展开全文」看到全部——1.1.1 带字段表；再点收起
+      const bgBox = page.getByTestId("question-background");
+      const bgState = () =>
+        bgBox.evaluate((el) => {
+          const body = el.querySelector("[id]");
+          return { hidden: body.scrollHeight - body.clientHeight, expanded: el.querySelector('[data-testid="background-toggle"]')?.getAttribute("aria-expanded") ?? null };
+        });
+      let bg = await bgState();
+      assert.deepEqual([bg.expanded, bg.hidden > 0], ["false", true], `长背景默认应收起、且内容比露出的多，实际 ${JSON.stringify(bg)}`);
+      await page.getByTestId("background-toggle").click();
+      bg = await bgState();
+      assert.deepEqual([bg.expanded, bg.hidden <= 1], ["true", true], `展开后应全部可见、没有框内滚动，实际 ${JSON.stringify(bg)}`);
+      const bgText = await bgBox.innerText();
+      assert.ok(bgText.includes("包含以下字段") && bgText.includes("PatientID"), "展开后应看到字段表");
+      await noScroll("展开题目背景");
+      await page.getByTestId("background-toggle").click();
+      assert.equal((await bgState()).expanded, "false", "再点一下应收起");
+      // 切题后回到收起状态；不到四行的背景不需要「展开全文」
+      await sel.selectOption("1.2-1");
+      await see("1.2.2");
+      assert.equal(await page.getByTestId("background-toggle").count(), 0, "短背景不需要「展开全文」");
+      await sel.selectOption("1.1-0");
+      await see("1.1.1");
+      assert.equal((await bgState()).expanded, "false", "切走再切回，题目背景应回到收起状态");
       const len = await page.evaluate(() => history.length);
       await sel.selectOption("2.2-0");
       await see("2.2.1");

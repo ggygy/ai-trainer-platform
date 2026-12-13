@@ -18,6 +18,7 @@ import ShortAnswerCheck, { AnswerPrompt } from "../components/practical/ShortAns
 import OutlineFill from "../components/practical/OutlineFill";
 import NotebookImportCheck from "../components/practical/NotebookImportCheck";
 import QuestionBackground from "../components/practical/QuestionBackground";
+import ReferenceAnswer from "../components/practical/ReferenceAnswer";
 import { DatasetCard } from "../components/practical/DatasetTable";
 import { practicalTasks, QUESTION_GROUPS, taskSteps, type PracticalTask } from "../data/content";
 import { practicalRef } from "../lib/answers";
@@ -358,31 +359,7 @@ export default function PracticalExam({ initial }: { initial?: { groupId: string
           <ShortAnswerCheck key={`short-${qKey}`} qKey={qKey} qid={qid} draft={answer} />
           <DatasetCard qid={qid} />
 
-          <Card>
-            <CardHead
-              title="参考答案（对照自评）"
-              right={refText ? <Badge tone="ok">官方</Badge> : <Badge tone="warn">暂缺</Badge>}
-            />
-            {refText ? (
-              <>
-                <button
-                  onClick={() => setShowRef((v) => !v)}
-                  className="text-xs text-accent mb-2 hover:underline text-left"
-                >
-                  {showRef ? "▾ 收起答案" : "▸ 完成后展开官方参考代码与预期输出"}
-                </button>
-                {showRef && (
-                  <pre className="text-[11px] leading-relaxed text-ink2 whitespace-pre-wrap font-mono max-h-72 overflow-y-auto bg-surface2 rounded-lg p-3 selectable">
-                    {refText}
-                  </pre>
-                )}
-              </>
-            ) : (
-              <div className="text-xs text-ink3 leading-relaxed">
-                官方未公布本题（{group.id}.{sel.idx + 1}）参考答案，可对照素材目录与同组题目答案自评。
-              </div>
-            )}
-          </Card>
+          <ReferenceAnswer qid={qid} text={refText} open={showRef} onToggle={() => setShowRef((v) => !v)} />
 
           <Card className="flex-1">
             <CardHead title="素材与环境" />

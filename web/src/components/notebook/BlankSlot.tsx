@@ -9,7 +9,7 @@ import { tokenizePython } from "@app/lib/highlight";
 import { displayWidth, type BlankEdit } from "@app/lib/notebook/blank-edit";
 import type { FinalVerdict } from "@app/lib/notebook/grade";
 import type { Blank } from "@app/lib/notebook/template";
-import { tokenSpans } from "./py-tokens";
+import { tokenSpans } from "@app/components/py-tokens";
 import useBlankEdit from "./useBlankEdit";
 
 type Props = {

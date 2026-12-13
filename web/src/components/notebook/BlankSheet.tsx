@@ -8,7 +8,7 @@ import { tokenizePython } from "@app/lib/highlight";
 import { insertChar, type BlankEdit } from "@app/lib/notebook/blank-edit";
 import type { NotebookSpec } from "@app/lib/notebook/template";
 import { Btn, Ghost } from "@app/components/ui";
-import { tokenSpans } from "./py-tokens";
+import { tokenSpans } from "@app/components/py-tokens";
 import useBlankEdit from "./useBlankEdit";
 
 /** 手机键盘上要切到符号页才找得到的字符 */

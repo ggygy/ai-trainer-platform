@@ -1,6 +1,6 @@
-// 把一段 Python 文本按分词结果拆成带颜色的片段；没被 token 盖住的字符原样输出，所以拼起来与原文一字不差。
+// 把一段 Python 文本按分词结果拆成带颜色的片段（代码格、空位镜像、输入条、参考答案共用，桌面版与网页版都在用）；没被 token 盖住的字符原样输出，所以拼起来与原文一字不差。
 import type { ReactNode } from "react";
-import type { PyToken, PyTokenType } from "@app/lib/highlight";
+import type { PyToken, PyTokenType } from "../lib/highlight";
 
 /** 类名要写成完整的字面量，Tailwind 才会生成。颜色只用 code-* 这几种，别用 accent / ok / warn / bad：它们在作答器里表示核对结论 */
 export const TONE: Record<PyTokenType, string> = {

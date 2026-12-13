@@ -8,7 +8,7 @@ import type { BlankEdit } from "@app/lib/notebook/blank-edit";
 import type { FinalVerdict } from "@app/lib/notebook/grade";
 import type { NotebookSpec } from "@app/lib/notebook/template";
 import BlankSlot from "./BlankSlot";
-import { tokenSpans } from "./py-tokens";
+import { tokenSpans } from "@app/components/py-tokens";
 
 type Props = {
   spec: NotebookSpec;

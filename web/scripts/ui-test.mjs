@@ -64,6 +64,12 @@ async function run() {
     assert.ok(m.sw <= m.cw && m.sh <= m.ch, `${label}：整页不应出现滚动（文档 ${m.sw}×${m.sh}，视口 ${m.cw}×${m.ch}）`);
   };
   const fontSize = (locator) => locator.evaluate((el) => getComputedStyle(el).fontSize);
+  // 一块内容展开之后不该再有框内滚动（应该全部看得见）
+  const noInnerScroll = (locator, label) =>
+    locator
+      .evaluate((el) => [...el.querySelectorAll("*")].filter((c) => c.scrollHeight > c.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(c).overflowY)).length)
+      .then((n) => assert.equal(n, 0, `${label}：不应有框内滚动`));
+  const squash = (s) => s.replace(/\s+/g, "");
   // T5 与 T8 共用的实操夹具内容（作答后核对，再在成绩页核对导出）
   const table = readFileSync(join(FIXTURES, "short-2.2.1-table.txt"), "utf8");
   const fills = readFileSync(join(FIXTURES, "fills-4.1.1.txt"), "utf8").trimEnd().split("\n");
@@ -307,15 +313,24 @@ async function run() {
     });
 
     // W6 ?ref=1 深链
-    await step("W6 ?ref=1 深链：进入实操题即展开参考答案", async () => {
+    await step("W6 ?ref=1 深链：进入实操题即展开参考答案（排满卡片、没有框内滚动、与原文逐字相同）", async () => {
       const ref = practicalAnswers.answers["2.2.1"];
       await page.goto(BASE + "/?page=practical-exam&group=2.2&idx=0&ref=1", { waitUntil: "networkidle" });
+      const toggle = page.getByTestId("reference-toggle");
+      const body = page.getByTestId("reference-answer");
       await see("收起答案");
-      const body = page.locator("pre", { hasText: ref.slice(0, 24) });
-      assert.equal(await body.count(), 1, "参考答案原文应已展开");
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true", "?ref=1 进来就应是展开的");
+      assert.equal(await body.count(), 1, "参考答案应已展开");
+      assert.equal(squash(await body.innerText()), squash(ref), "页面上的参考答案应与原文逐字相同（不计空白）");
+      assert.ok((await body.innerText()).includes("被错误预测为有严重逾期。"), "说明文字里被 PDF 折断的行应接回成整段");
+      const code = body.getByTestId("reference-code");
+      assert.equal(await code.count(), 1, "参考代码应单独成块");
+      assert.ok((await code.innerText()).startsWith("import pandas as pd") && (await code.locator('[data-token="keyword"]').count()) > 0, "参考代码在代码块里，并且上了色");
+      await noInnerScroll(body, "展开的参考答案");
       await noScroll("展开参考答案");
-      await page.getByRole("button", { name: "收起答案" }).click();
-      await see("完成后展开官方参考代码与预期输出");
+      await toggle.click();
+      await see("展开参考答案");
+      await see("先自己作答，做完再展开对照");
       assert.equal(await body.count(), 0, "收起后不应保留参考答案原文");
     });
 
@@ -470,6 +485,20 @@ async function run() {
       await noScroll("要点核对");
       await page.getByRole("button", { name: "标记完成", exact: true }).click();
       await see("已完成");
+      // 参考答案（手机）：点右上角展开后排满页面、不横向溢出；简答题的说明文字是整段（PDF 的硬换行已接回），没有代码块
+      await sel.selectOption("1.2-0");
+      await see("1.2.1");
+      const refBody = page.getByTestId("reference-answer");
+      assert.equal(await refBody.count(), 0, "参考答案默认应收起");
+      await page.getByTestId("reference-toggle").tap();
+      await refBody.waitFor();
+      assert.equal(squash(await refBody.innerText()), squash(practicalAnswers.answers["1.2.1"]), "页面上的参考答案应与原文逐字相同（不计空白）");
+      assert.ok((await refBody.innerText()).includes("导致分析结果与实际情况存在偏差。这会让用户感到不满"), "说明文字里被 PDF 折断的行应接回成整段");
+      assert.equal(await refBody.getByTestId("reference-code").count(), 0, "简答题没有代码块");
+      await noInnerScroll(refBody, "展开的参考答案");
+      await noScroll("展开参考答案");
+      await page.getByTestId("reference-toggle").tap();
+      assert.equal(await refBody.count(), 0, "收起后不应保留参考答案原文");
       await sel.selectOption("1.1-0");
       await see("1.1.1");
       // 代码作答器（触屏）：空位是点按目标，点一下从底部输入条里填——代码行里的小输入框在手机上点不准，聚焦还会让页面放大。

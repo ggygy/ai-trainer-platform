@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const aiAnswers = require("../src/data/aiAnswers.json");
 const mock190 = require("../src/data/mock190.json");
+const practicalAnswers = require("../src/data/practicalAnswers.json");
 const FIXTURES = fileURLToPath(new URL("./fixtures/", import.meta.url)); // 实操核对的夹具（来源见 scripts/fixtures/README.md）
 
 const EDGE = "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
@@ -71,6 +72,12 @@ async function launchBrowser() {
     }));
     assert.ok(m.sw <= m.cw && m.sh <= m.ch, `${label}：整页不应出现滚动（文档 ${m.sw}×${m.sh}，视口 ${m.cw}×${m.ch}）`);
   };
+  // 一块内容展开之后不该再有框内滚动（应该全部看得见）
+  const noInnerScroll = (locator, label) =>
+    locator
+      .evaluate((el) => [...el.querySelectorAll("*")].filter((c) => c.scrollHeight > c.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(c).overflowY)).length)
+      .then((n) => assert.equal(n, 0, `${label}：不应有框内滚动`));
+  const squash = (s) => s.replace(/\s+/g, "");
   // T5 与 T8 共用的实操夹具内容（T5 里作答，T8 里核对导出）
   const table = readFileSync(join(FIXTURES, "short-2.2.1-table.txt"), "utf8");
   const fills = readFileSync(join(FIXTURES, "fills-4.1.1.txt"), "utf8").trimEnd().split("\n");
@@ -189,9 +196,22 @@ async function launchBrowser() {
     await noScroll("展开题目背景");
     await bgToggle.click();
     assert.equal(await bgToggle.getAttribute("aria-expanded"), "false", "再点一下应收起");
-    await page.getByRole("button", { name: /展开官方参考代码/ }).click();
+    // 参考答案：默认收起（不透露内容）；展开后排满整张卡片、没有框内滚动，说明文字接回整段、代码单独成块并上色，与原文逐字相同；再收起
+    const refToggle = page.getByTestId("reference-toggle");
+    const refBody = page.getByTestId("reference-answer");
+    assert.equal(await refToggle.getAttribute("aria-expanded"), "false", "参考答案默认应收起");
+    assert.equal(await refBody.count(), 0, "收起时不应展示参考答案原文");
+    await refToggle.click();
     await see("2.2.1.ipynb");
-    await page.getByRole("button", { name: /收起答案/ }).click();
+    assert.equal(squash(await refBody.innerText()), squash(practicalAnswers.answers["2.2.1"]), "页面上的参考答案应与原文逐字相同（不计空白）");
+    assert.ok((await refBody.innerText()).includes("被错误预测为有严重逾期。"), "说明文字里被 PDF 折断的行应接回成整段");
+    const refCode = refBody.getByTestId("reference-code");
+    assert.equal(await refCode.count(), 1, "参考代码应单独成块");
+    assert.ok((await refCode.innerText()).startsWith("import pandas as pd") && (await refCode.locator('[data-token="keyword"]').count()) > 0, "参考代码在代码块里，并且上了色");
+    await noInnerScroll(refBody, "展开的参考答案");
+    await noScroll("展开参考答案");
+    await refToggle.click();
+    assert.equal(await refBody.count(), 0, "收起后不应保留参考答案原文");
     // 简答草稿：输入 → 切题 → 切回，内容与 store 均应保留
     await page.locator("textarea").fill("SMOTE 后少数类召回从 0.15 提升到 0.75");
     await page.waitForTimeout(900); // 防抖 600ms 落库

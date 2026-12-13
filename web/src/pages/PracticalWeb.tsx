@@ -1,19 +1,18 @@
 // 网页版的实操题页：题目要求 + 作答 + 答案核对，桌面应用实操页里的核对卡片原样复用。
 // 代码题在「代码作答」里直接填空、运行（浏览器里的 Python 运行时）；在自己的 Jupyter 里做完的，也可以把 .ipynb / 导出的 HTML 交进来核对。
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, CircleCheck, Timer } from "lucide-react";
 import { Badge, Btn, Card, CardHead, Ghost } from "@app/components/ui";
 import ShortAnswerCheck, { AnswerPrompt } from "@app/components/practical/ShortAnswerCheck";
 import OutlineFill from "@app/components/practical/OutlineFill";
 import NotebookImportCheck from "@app/components/practical/NotebookImportCheck";
 import QuestionBackground from "@app/components/practical/QuestionBackground";
+import ReferenceAnswer from "@app/components/practical/ReferenceAnswer";
 import { DatasetCard } from "@app/components/practical/DatasetTable";
 import { QUESTION_GROUPS, practicalTasks, taskSteps } from "@app/data/content";
 import { practicalRef } from "@app/lib/answers";
-import { highlightLines } from "@app/lib/highlight";
 import { useStore } from "@app/lib/store";
 import NotebookRunner from "../components/notebook/NotebookRunner";
-import { tokenSpans } from "../components/notebook/py-tokens";
 
 type Props = {
   groupId: string;
@@ -33,9 +32,6 @@ export default function PracticalWeb({ groupId, idx, showRef = false, onSwitch }
   const official = practicalTasks[qid];
   const steps = official?.requirements?.length ? official.requirements : taskSteps(group.id);
   const refText = practicalRef.answers[qid] ?? "";
-  /** 参考答案是「说明文字 + 代码」混排：逐行判断，代码行才上色 */
-  const refLines = useMemo(() => highlightLines(refText), [refText]);
-  const refLineText = useMemo(() => refText.split("\n"), [refText]);
 
   const practicalAnswers = useStore((s) => s.practicalAnswers);
   const savePracticalAnswer = useStore((s) => s.savePracticalAnswer);
@@ -175,28 +171,7 @@ export default function PracticalWeb({ groupId, idx, showRef = false, onSwitch }
           <NotebookImportCheck key={`code-${qKey}`} qKey={qKey} qid={qid} />
           <OutlineFill key={`fill-${qKey}`} qKey={qKey} qid={qid} />
           <DatasetCard qid={qid} />
-          <Card>
-            <CardHead title="参考答案（对照自评）" right={refText ? <Badge tone="ok">官方</Badge> : <Badge tone="warn">暂缺</Badge>} />
-            {refText ? (
-              <>
-                <button onClick={() => setOpenRef((v) => !v)} className="text-xs text-accent mb-2 hover:underline text-left">
-                  {openRef ? "▾ 收起答案" : "▸ 完成后展开官方参考代码与预期输出"}
-                </button>
-                {openRef && (
-                  <pre className="text-[11px] leading-relaxed text-ink2 whitespace-pre-wrap break-words font-mono max-h-96 overflow-y-auto bg-surface2 rounded-lg p-3 selectable" data-testid="reference-code">
-                    {refLines.map((l, i) => (
-                      <span key={i}>
-                        {l.code ? tokenSpans(refLineText[i], 0, refLineText[i].length, l.tokens, `r${i}`) : refLineText[i]}
-                        {i < refLines.length - 1 ? "\n" : ""}
-                      </span>
-                    ))}
-                  </pre>
-                )}
-              </>
-            ) : (
-              <div className="text-xs text-ink3 leading-relaxed">官方未公布本题（{qid}）参考答案，可对照题目要求与同组题目答案自评。</div>
-            )}
-          </Card>
+          <ReferenceAnswer qid={qid} text={refText} open={openRef} onToggle={() => setOpenRef((v) => !v)} />
         </div>
       </div>
 

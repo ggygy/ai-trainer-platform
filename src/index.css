@@ -45,6 +45,12 @@ body {
   user-select: text;
 }
 
+/* 代码块里的中文：等宽字体里没有汉字，让它回落到正文的字体。不指定的话系统会给等宽字体另配一款中文字体，
+   两款字体的上下伸出行不一样，中英混排的行会比纯英文的行高出一截，行距忽大忽小（macOS 的 WKWebView 里尤其明显） */
+.code-font {
+  font-family: var(--font-mono), var(--font-sans);
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;

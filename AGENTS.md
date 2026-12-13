@@ -20,7 +20,7 @@ npm run build          # tsc（严格模式）+ vite 生产构建 —— 交付�
 npm run test:ui        # playwright-core + 系统 Edge 无头 E2E（10 场景，需 vite dev 已在 1420 运行；T5 含实操核对，T8 含导出 / 导入）
 npm run test:full      # 全真模考完整回归：导入答案→官方卷 190 题全答→判分 100→落库（同样需 vite dev）
 npm run grade -- <文件>  # 实操答案离线核对：.ipynb / Jupyter 导出的 HTML / 简答 .txt / 桌面版导出的 JSON（--help 看全部选项）
-npm run test:grade     # 实操核对逻辑的自动检查（136 项，含学习数据导入导出、语法高亮的分词、空位输入的按键规则、题目背景的排版；纯静态，-- --run 另在本机环境实跑 1.1.1 的两个样例）
+npm run test:grade     # 实操核对逻辑的自动检查（162 项，含学习数据导入导出、语法高亮的分词、空位输入的按键规则、题目背景与参考答案的排版；纯静态，-- --run 另在本机环境实跑 1.1.1 的两个样例）
 npm run dev:web        # 纯网页版 dev（vite，端口 5173；手机在同一局域网访问加 -- --host）
 npm run build:web      # 网页版类型检查 + 生产构建 → dist-web/（部署在子路径时 BASE_PATH=/repo/ npm run build:web）
 npm run preview:web    # 预览 dist-web（端口 4173）
@@ -67,19 +67,25 @@ src/
     updater.ts           # 应用内更新封装（plugin-updater）：检查/下载进度/重启；APP_VERSION 取自 package.json
     text.ts              # 文本归一化（norm / plain），题库比对与实操核对共用
     highlight.ts         # Python 语法高亮的分词（纯函数，桌面版不引用）：tokenizePython 整篇分词（关键字 / 字符串与数值 / 注释 / 函数名，偏移是 UTF-16 下标），
-                         # sliceTokens 把跨过空位的 token 裁开，highlightLines 给「说明文字 + 代码」混排的参考答案逐行判断该不该上色
+                         # sliceTokens 把跨过空位的 token 裁开
     notebook/            # 代码题核对：template 解析模板 → cloze 逐空提取 → compare 逐空比对 → grade 判分并与运行结果合并；import 读 .ipynb / 导出的 HTML；expected 运行核对项
                          # runtime-prelude.py：执行模板代码前先跑的兼容垫片（桌面版 Jupyter 内核与网页版共用），必须可重复执行（每个补丁都有 _atp_patched 守卫）
                          # blank-edit.ts：空位输入的按键规则（纯函数）：括号引号自动配对、退格删掉空的一对、粘贴的多行并成一行、显示宽度（中文算 2）
     shortanswer/         # 简答 / 填空核对：keys 提取关键词、match 要点对照（要点名、数值、关键词、相似度、区分词）、score 按官方口径估分
     practical/specs.ts   # 实操核对规格数据的唯一入口（判分逻辑是纯函数，不 import JSON，规格由调用方传入）
     practical/background.ts # 题目背景的排版：把 PDF 提取时压成一段的文字还原成段落、字段表（1.1.x）、条目列表（3.2.x 的步骤、4.2.x 的目标 / 需求）；只调空白与分组，逐字不改
+    practical/reference.ts  # 参考答案的排版：接回被 PDF 折断的行（正文一句写到页边就断；代码里引号断成两半、行尾注释的后半截掉到下一行），认出小问 / 标题 /
+                         #   编号条目 /「标签：说明」/ 代码块 / 程序输出；同样只调空白与分组，逐字不改
     practical/records.ts # 核对结果在 store 里的类型（practice[qKey].check：short / fills / code 三种，可并存）
   pages/                 # 8 个页面组件；深链接 ?page=<id>&paper=official&group=2.2&idx=0&ref=1
                          # 共享页面是手机优先 + lg:（≥1024px）电脑布局；Dashboard / Guide / PracticalTrain 带 web 可选属性，网页版里隐藏本机环境相关入口
-  components/            # ui.tsx 基础件、exam-ui.tsx 考试件、ExamReview 答题回顾（考后逐题对照/错题展开/场次回看共用）、Sidebar（底部含检查更新入口）、UpdateModal 更新弹窗
+  components/            # ui.tsx 基础件、exam-ui.tsx 考试件、ExamReview 答题回顾（考后逐题对照/错题展开/场次回看共用）、Sidebar（底部含检查更新入口）、UpdateModal 更新弹窗、
+                         # py-tokens.tsx 把分词结果拆成带颜色的片段（代码格、空位镜像、输入条、参考答案共用）
     practical/           # 实操页的核对卡片：ShortAnswerCheck 要点核对（含 AnswerPrompt 答题卷要求）、OutlineFill 填空、NotebookImportCheck 导入 .ipynb / HTML、DatasetTable 数据集（按需加载，失败时给提示和重试）、check-ui 共用小件
                          # QuestionBackground 题目背景（桌面版与网页版共用）：默认只露出开头 4 行、底部渐隐，量出来放不下才给「展开全文」；内容按 lib/practical/background.ts 排版
+                         # ReferenceAnswer 参考答案（桌面版与网页版共用）：整张卡片，默认收起（?ref=1 展开右上角的开关），展开后正文用正文字体、代码块上色，没有框内滚动；
+                         #   内容按 lib/practical/reference.ts 排版。代码块用 .code-font（index.css）：等宽字体里的中文回落到正文字体，免得行距忽大忽小。
+                         #   测试标识：reference-toggle / reference-answer / reference-code
 src-tauri/src/commands/  # mod.rs 平台原语（shell_command：mac=zsh 登录壳 / win=cmd /C + CREATE_NO_WINDOW）
                          # env.rs 环境检测/安装（Python 优先 uv 托管：~/.local/bin/uv → uv python 3.13 → 应用专属 venv（mac ~/Library/Application Support/AI Trainer Prep/venv），检测/安装/Jupyter 一律 venv 优先，uv 失败回退系统 pip；（Python 候选探测：mac=python3，win=python→py -3→常见安装目录全路径回落；PEP 668 失败自动加 --break-system-packages；install_python 可应用内装 Python：win=winget/python.org 静默装、mac=下载官方 pkg 开图形安装器）
                          # jupyter.rs 子进程起停（端口 8889，stderr 流式解析 token；win 停止用 taskkill /T 杀进程树）
@@ -102,7 +108,7 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
   src/lib/route.ts       # Route 与 parseRoute / toSearch（参数含义同桌面深链，网页版另加 ?chapter=）
   src/components/WebNav.tsx # 电脑端侧栏（没有环境助手与更新入口）+ 手机顶栏与底部 tab；两处都有「运行资源地址」设置入口
   src/components/AssetSettings.tsx # 运行资源地址设置弹窗（填自己的资源目录、看缓存占用、清缓存）
-  src/pages/PracticalWeb.tsx # 实操作答页：题目要求 + 简答 + 代码作答器 + 核对卡片 + 填空 + 数据集 + 参考答案（代码行上色）+ 上/下一题
+  src/pages/PracticalWeb.tsx # 实操作答页：题目要求 + 简答 + 代码作答器 + 核对卡片 + 填空 + 数据集 + 参考答案 + 上/下一题
   src/lib/tauri/         # Tauri 各模块在网页里的空实现（isTauri() 恒为 false，正常走不到）
   src/lib/useMediaQuery.ts   # useIsMobile()：（max-width: 1023.98px），与样式里的 lg: 断点一致；useIsTouch()：(hover: none) and (pointer: coarse)，代码题的空位在触屏上换成底部输入条
   src/index.css          # 复用桌面版样式；另登记源码目录给 Tailwind 扫描；小屏下把文本输入统一提到 16px（防 iOS 聚焦放大，例外见文件里的注释）
@@ -114,7 +120,7 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
     BlankSlot.tsx        #   一个空位：电脑上是代码行里的内联输入框（宽度以原卷下划线长度为底线，填写内容透明显色、上面盖一层着色镜像）；触屏上是点按目标
     BlankSheet.tsx       #   触屏的底部输入条：点空位弹出，16px 输入框 + 一排符号键 + 上一个 / 下一个 / 完成
     useBlankEdit.ts      #   两种输入框共用的按键处理（配对、退格、粘贴），写回内容后把光标放回该在的位置
-    py-tokens.tsx        #   token → 着色的 span（代码格、空位镜像、输入条、参考答案共用）
+                         #   （着色的片段在 src/components/py-tokens.tsx，桌面版的参考答案也用）
     CellOutput.tsx       #   输出区：运行中 / 标准输出 / 图 / 标准错误 / 报错与回溯 / 「内容已过时」
   src/lib/runtime/      # 浏览器 Python 运行时
     protocol.ts         #   页面 ↔ Python 线程 ↔ 推理线程的消息类型，以及单元格跑完的结果（CellRun，与导入 .ipynb 的结构对齐）
@@ -182,6 +188,18 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
   （`test:grade` 把 40 道题排完版逐字核对一遍）。它靠几条很窄的规则认结构（「包含以下字段：」后面的「字段名: 说明」、
   「……包括：」后面凑够三条的条目、`1)` `2)` 编号），认不出来的原样成段——宁可不好看，也不乱断；加规则要同时在那组检查里补用例。
   显示上默认只露出开头 4 行（底部渐隐 + 「展开全文」），别再给整段文字套一个固定高度的小滚动框。
+- **参考答案同样一个字都不改**：卡片上写着「官方」，所以 `lib/practical/reference.ts` 只调整空白与分组——接回被 PDF 折断的行、
+  把认得出的小问 / 标题 / 编号条目 /「标签：说明」/ 代码块 / 程序输出排成各自的样子（`test:grade` 把 40 道题排完版逐字核对一遍）。
+  它靠几条很窄的规则认结构，加规则要同时在那组检查里补用例：
+  - 正文：上一行（的最后一个物理行）写满了（宽度 ≥ 34）又没以句末标点或冒号收尾，这一行也不是明显另起的一块（`（N）`、编号、`一、`、
+    至少两个字的「标签：」），才算同一句的后半截。
+  - 代码：只接回**能确定**的折断——引号没闭合就换了行、行尾注释的后半截掉到下一行、括号都配平了却以逗号 / 等号 / 运算符收尾。
+    括号里换行的（`pipeline = Pipeline([` 后面另起一行）分不清是原作者的写法还是被折断的，照原样留着。中文只会出现在代码的字符串和注释里，
+    所以字符串和注释之外还有中文的行就是说明文字；`f'…'`、`r"…"` 的前缀不会被当成英文撇号。
+  - 展开后排满整张卡片，不要再套固定高度的小滚动框。
+  - 数据本身的毛病显示上没有修，也没法只靠调整空白修好：PDF 提取时丢了缩进（`with … as f:`、`def f():` 下面的行顶格），
+    3.2.4 有一个引号被换成了弯引号，个别字符串里的中文被撑开了空格（`' 高 风 险 患 者'`）。所以卡片里的参考代码是拿来对照的，不能直接照着运行；
+    干净、能跑的那份是官方模板 + 每个空的参考写法（`practicalNotebooks.json` + `practicalBlanks.json`，作答器用的就是它）。
 - **代码题的空位（作答器）**：
   - 测试标识 `blank-<序号>` 只给空位用——E2E 按 `[data-testid^="blank-"]` 数空位（1.1.1 是 22 个），别的东西（输入条、导航上的位置）
     要换前缀（现在是 `slot-sheet` / `slot-context` / `slot-pos`）。空位的 `id` 也是 `blank-<序号>`（导航靠 `getElementById` 聚焦）。

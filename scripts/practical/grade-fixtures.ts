@@ -13,12 +13,13 @@ import tasksJson from "../../src/data/practicalTasks.json";
 import type { Store } from "../../src/lib/api";
 import { backspace, displayWidth, insertChar, tidyPaste, typeChar } from "../../src/lib/notebook/blank-edit";
 import { layoutBackground, type BackgroundBlock, type BackgroundFields, type BackgroundList, type BackgroundText } from "../../src/lib/practical/background";
+import { layoutReference, referenceSummary, type RefBlock, type RefCode, type RefList, type RefPara } from "../../src/lib/practical/reference";
 import { buildBackup, mergeBackup, mergeSummary, parseBackup } from "../../src/lib/backup";
 import { checkNotebook } from "../../src/lib/notebook/check";
 import { extractFills, fillCode } from "../../src/lib/notebook/cloze";
 import { evalCheck, evalChecks, missingFiles, type Check, type RunOutput } from "../../src/lib/notebook/expected";
 import { applyRuntime, gradeFills, gradeStatic, type FinalVerdict } from "../../src/lib/notebook/grade";
-import { highlightLines, sliceTokens, tokenizePython } from "../../src/lib/highlight";
+import { sliceTokens, tokenizePython } from "../../src/lib/highlight";
 import { parseNotebookFile, type CellOutput } from "../../src/lib/notebook/import";
 import { gradeShortAnswer, matchFill, type PointState } from "../../src/lib/shortanswer/match";
 import { decimalsTolerance, numberVerdict } from "../../src/lib/shortanswer/numbers";
@@ -447,14 +448,11 @@ group("学习数据的导出 / 导入");
     "20 道题的模板：注释都不跨行",
     CODE_QUESTIONS.every((q) => codeSpec(q)!.spec.cells.every((c) => tokenizePython(c).every((t) => t.type !== "comment" || !c.slice(t.start, t.end).includes("\n")))),
   );
-  const refLines = ["Python 参考代码（1.1.1.ipynb）：", "import pandas as pd", "y = df['daily_steps'] # 替换为实际的目标变量名称", "(1)", "人机交互最优方式为（仅需回答 2 个最优方式）：", "a = 1"];
-  const ref = highlightLines(refLines.join("\n"));
-  const codes = ref.map((l) => l.code);
-  check("参考答案：说明文字和只有题号的行不上色，代码行上色", same(codes, [false, true, true, false, false, true]), codes);
-  const lt = (i: number) => ref[i].tokens.map((t) => `${t.type}:${refLines[i].slice(t.start, t.end)}`);
-  check("参考答案的代码行：字符串、注释都认出来，偏移相对本行", same(lt(2), ["string:'daily_steps'", "comment:# 替换为实际的目标变量名称"]), lt(2));
-  const hb = highlightLines(broken).map((l) => l.code);
-  check("参考答案里被提取弄断的字符串：断掉的那半行不上色，后面的代码行照常上色", same(hb, [true, false, true]), hb);
+  // 参考答案的代码块：整块都是代码，逐行分词（哪几行是代码由 lib/practical/reference.ts 分好）
+  const lt = toks("y = df['daily_steps'] # 替换为实际的目标变量名称");
+  check("参考答案的代码行：字符串、注释都认出来", same(lt, ["string:'daily_steps'", "comment:# 替换为实际的目标变量名称"]), lt);
+  const fstrLine = "xgb_report_file.write(f'XGBoost 训练集得分: {xgb_model.score(X_train, y_train)}\\n')";
+  check("参考答案的代码行：f'…' 是字符串（前缀后面紧跟着字母，不是英文撇号）", same(toks(fstrLine), [`string:f'XGBoost 训练集得分: {xgb_model.score(X_train, y_train)}\\n'`]), toks(fstrLine));
 }
 
 // ── 空位输入的辅助（网页版作答器用）────────────────────────────────────────
@@ -538,6 +536,131 @@ group("学习数据的导出 / 导入");
     "凑不够三条的不当列表；只有一个字段的不是字段表",
     layoutBackground("原因包括：甲。乙。").length === 1 && layoutBackground("数据包含以下字段： a: 甲 说明文字 b: 乙").length === 1,
   );
+}
+
+// ── 参考答案的排版（桌面版与网页版的实操页共用）──────────────────────────────
+// 参考答案是从官方 PDF 提取的：段落被版面的硬换行切碎，代码被页边折断，结构（小问、标题、编号、标签）全糊在一起。
+// 排完版必须与原文逐字相同（不计空白），只接回能确定的折断、只把认得出的结构排成列表 / 代码块
+{
+  group("参考答案的排版");
+  const squash = (s: string) => [...s].filter((ch) => !/\s/.test(ch)).join("");
+  const labeled = (x: { label?: string; colon?: string; text: string }) => (x.label ?? "") + (x.colon ?? "") + x.text;
+  const words = (b: RefBlock) =>
+    b.kind === "code" || b.kind === "output"
+      ? b.lines.join("")
+      : b.kind === "list"
+        ? b.items.map((i) => i.marker + labeled(i)).join("")
+        : b.kind === "heading"
+          ? b.text
+          : b.kind === "para"
+            ? labeled(b)
+            : b.marker + labeled(b);
+  const layout = Object.entries(practicalReference).map(([q, source]) => ({ q, source, blocks: layoutReference(source) }));
+  const kindsOf = (blocks: RefBlock[]) => blocks.map((b) => b.kind).join(",");
+  const linesOf = (source: string) => layoutReference(source).flatMap((b) => (b.kind === "code" || b.kind === "output" ? b.lines : []));
+  const of = (q: string) => layout.find((x) => x.q === q)!.blocks;
+  const kinds = (q: string) => kindsOf(of(q));
+  const paras = (q: string) => of(q).filter((b): b is RefPara => b.kind === "para");
+  const lists = (q: string) => of(q).filter((b): b is RefList => b.kind === "list");
+  const headings = (q: string) => of(q).filter((b) => b.kind === "heading").map((b) => b.text);
+  const code = (q: string) => of(q).filter((b): b is RefCode => b.kind === "code").flatMap((b) => b.lines);
+  const hasLine = (q: string, part: string) => code(q).some((l) => l.includes(part));
+
+  const changed = layout.filter((x) => squash(x.blocks.map(words).join("")) !== squash(x.source)).map((x) => x.q);
+  check("40 道题的参考答案排完版后与原文逐字相同（不计空白）", layout.length === 40 && changed.length === 0, changed);
+
+  // 说明文字
+  check("1.2.1：两个小问、带标签的两段、引导句、两组编号条目", kinds("1.2.1") === "part,para,para,part,heading,list,heading,list", kinds("1.2.1"));
+  const p121 = paras("1.2.1");
+  check(
+    "1.2.1：被折断的行接回成整段，标签单独给出",
+    p121.length === 2 && p121[0].label === "情感识别准确性不高" && p121[0].colon === "：" && p121[0].text === "用户发现系统对评价的情感倾向判断不准确，导致分析结果与实际情况存在偏差。这会让用户感到不满，因为他们依赖情感识别来获取准确的用户反馈，不准确的结果会影响他们的决策。",
+    p121[0],
+  );
+  const l121 = lists("1.2.1");
+  check(
+    "1.2.1：两组编号条目各 4 条，序号留原文，折断的行接回",
+    l121.length === 2 && l121.every((l) => l.items.length === 4) && l121[0].items[3].marker === "4." && l121[1].items[1].text === "系统响应速度得到显著加快，用户体验得到显著提升，使用户能够更快速地获取情感识别结果。",
+    l121.map((l) => l.items.map((i) => i.marker + i.text)),
+  );
+  const b122 = of("1.2.2")[0];
+  check("1.2.2：小问只有编号时 text 为空；三处折断都接回", b122.kind === "part" && b122.marker === "（1）" && b122.text === "" && paras("1.2.2")[0].text === "数据准确性受环境干扰大，异常预警响应慢，数据处理效率低。", b122);
+  const p311 = paras("3.1.1");
+  check(
+    "3.1.1：写满一行又没有句号，后面以「标签：」开头的是另一段，不接",
+    p311.some((p) => p.label === "响应时间较短的功能" && p.text === "查询新闻") && !p311.some((p) => p.text.includes("查天气响应时间")),
+    p311.map((p) => labeled(p)),
+  );
+  const l314 = lists("3.1.4")[0];
+  check("3.1.4：时刻「7：30」里的冒号不是标签", l314.items[0].label === undefined && l314.items[0].text.startsWith("早上 7：30 分的平均血压值最高"), l314.items[0]);
+  const l213 = lists("2.1.3")[0];
+  check(
+    "2.1.3：中文之间被版面撑开的空格去掉，字母数字两边的保留",
+    l213.items[1].label === "异常值处理" && l213.items[1].text === "使用箱线图对每个数值变量进行可视化，识别潜在的异常值。" && l213.items[4].text === " 将经过清洗和处理后的数据保存为新的 CSV 文件，以便后续使用。",
+    l213.items[1],
+  );
+  const b421 = of("4.2.1");
+  check("4.2.1：前后都不是编号的「1. 数据源确定」是小标题；20 条带标签的段落", b421[0].kind === "heading" && b421[1].kind === "heading" && b421[1].text === "1. 数据源确定" && lists("4.2.1").length === 0 && paras("4.2.1").filter((p) => p.label !== undefined).length === 20, kinds("4.2.1"));
+  const l211 = lists("2.1.1");
+  check("2.1.1：挨着编号的第 7 条仍是条目（没有标签）", l211.length === 2 && l211[1].items.length === 7 && l211[1].items[6].label === undefined && l211[1].items[6].text === "数据清洗和标注规范文档", l211[1].items[6]);
+  check("4.1.1：只有标签的「内容：」是引导句；章名是小标题", headings("4.1.1").filter((h) => h === "内容：").length === 8 && headings("4.1.1").includes("Label Studio 简介与安装") && paras("4.1.1")[0].label === "学习目标", headings("4.1.1"));
+  const l315 = lists("3.1.5");
+  check("3.1.5：「优化方向 1.」的序号连同前面的字一起留原文", l315.length === 8 && l315.every((l) => l.items.length === 1) && l315[0].items[0].marker === "优化方向 1." && l315[7].items[0].marker === "优化方向 8.", l315.map((l) => l.items[0].marker));
+  const out221 = of("2.2.1").find((b) => b.kind === "output");
+  check("2.2.1：分类报告是程序输出（三行）", out221?.kind === "output" && out221.lines.length === 3 && out221.lines[0] === "precision recall f1-score support", out221);
+  check("2.2.5：「1.特征选择问题:」序号后没有空格也认得出；半角冒号也是分隔符", lists("2.2.5")[0].items[0].marker === "1." && lists("2.2.5")[0].items[0].label === "特征选择问题" && lists("2.2.5")[0].items[0].colon === ":", lists("2.2.5")[0].items[0]);
+
+  // 代码
+  check("1.1.1：引号里被折断的字符串接回一行；说明文字没有混进代码块", kinds("1.1.1") === "heading,code" && hasLine("1.1.1", "(x == ' 高 风 险 患 者').mean())") && code("1.1.1").length === 35, kinds("1.1.1"));
+  check(
+    "行尾注释的后半截接回：中文的（1.1.3）、字母数字的（3.2.3）、只剩一个 # 的（3.2.3）",
+    hasLine("1.1.3", "#LoanAmount 数据的合理性审核") && hasLine("3.2.3", "N=batch size, C=channels, H=height, W=width") && hasLine("3.2.3", "# ort_session.get_inputs()[0].name 是获取模型的第一个输入的名字") && kinds("3.2.3") === "heading,code,heading,list",
+    code("3.2.3").filter((l) => /batch size|get_inputs\(\)\[0\]\.name 是/.test(l)),
+  );
+  check(
+    "括号里换行的不动：那也还是成立的代码（1.1.2 的「)」、2.2.2 的 Pipeline、2.2.4 的 XGBoost 参数）",
+    code("1.1.2").includes(")") && code("2.2.2").includes("('scaler', StandardScaler()),") && code("2.2.4").includes("learning_rate=0.05, # 降低学习率"),
+    code("2.2.4").slice(41, 46),
+  );
+  check(
+    "括号配平了却以等号收尾的接回（2.1.5）；页边吃掉的空格补回来（2.1.1 的 model year、2.2.3 的实参）",
+    hasLine("2.1.5", "data_cleaned['How do you describe your current level of fitness ?'] = label_encoder.fit_transform(data_cleaned['How do you describe your current level of fitness ?'])") &&
+      hasLine("2.1.1", "'acceleration', 'model year', 'origin']") &&
+      hasLine("2.2.3", "{mean_squared_error(y_test, y_pred_xgb)}\\n')"),
+    code("2.1.1").filter((l) => l.includes("model")),
+  );
+  check(
+    "中文只在字符串里的是代码：f'XGBoost 训练集得分: …' 不是说明文字",
+    kinds("2.2.3").startsWith("part,code,part,") && hasLine("2.2.3", "xgb_report_file.write(f'XGBoost 训练集得分: {xgb_model.score(X_train, y_train)}\\n')") && hasLine("2.2.3", "xgb_report_file.write(f'XGBoost 均方误差(MSE): {mean_squared_error(y_test, y_pred_xgb)}\\n')"),
+    kinds("2.2.3"),
+  );
+  check("2.1.4：小问、代码、小问、标题、编号条目的顺序", kinds("2.1.4") === "part,code,part,heading,list,heading,list", kinds("2.1.4"));
+  check("3.2.5：代码里的空行留着，结尾的空行去掉；非官方的那一问照样排出来", code("3.2.5").filter((l) => !l.trim()).length === 10 && code("3.2.5")[code("3.2.5").length - 1].trim() !== "" && kinds("3.2.5") === "heading,code,part", kinds("3.2.5"));
+  const stray = layout.filter((x) => code(x.q).some((l) => /^[（(]\s*\d+\s*[)）]/.test(l))).map((x) => x.q);
+  check("小问的编号不会混进代码块", stray.length === 0, stray);
+
+  // 收起时的那句话
+  check("收起时的那句话：有几个小问、多长", referenceSummary(of("1.2.1")) === "2 个小问 · 约 617 字" && referenceSummary(of("1.1.1")) === "参考代码 35 行" && referenceSummary(of("2.2.1")) === "2 个小问 · 代码 49 行 · 约 479 字", [
+    referenceSummary(of("1.2.1")),
+    referenceSummary(of("1.1.1")),
+    referenceSummary(of("2.2.1")),
+  ]);
+
+  // 规则本身（不依赖题库的几个小例子）
+  const fill = (n: number) => "甲".repeat(n);
+  const text = (blocks: RefBlock[]) => blocks.map(words).join("|");
+  check(
+    "一行写满了、又没写完一句，后面是同一句的后半截；没写满的、写满但以句号收尾的，都另起一段",
+    text(layoutReference(`${fill(38)}\n乙。`)) === `${fill(38)}乙。` && text(layoutReference("甲乙丙\n丁戊。")) === "甲乙丙|丁戊。" && text(layoutReference(`${fill(38)}。\n乙。`)) === `${fill(38)}。|乙。`,
+    [text(layoutReference(`${fill(38)}\n乙。`)), text(layoutReference(`${fill(38)}。\n乙。`))],
+  );
+  check(
+    "后半截以「标签：」开头的不接（标签至少两个字）；只以半个词开头的照接",
+    text(layoutReference(`${fill(36)}\n标签：说明`)) === `${fill(36)}|标签：说明` && text(layoutReference(`${fill(38)}\n案：`)) === `${fill(38)}案：`,
+    [text(layoutReference(`${fill(36)}\n标签：说明`)), text(layoutReference(`${fill(38)}\n案：`))],
+  );
+  check("只有字符串里有中文的是代码；整段注释也算代码", kindsOf(layoutReference("x = f'中文 {a}'\n# 注释\ny = 1")) === "code" && linesOf("x = f'中文 {a}'\n# 注释\ny = 1").length === 3);
+  check("空答案不产出任何块", layoutReference("  \n ").length === 0);
 }
 
 // ── 可选：本机实跑 ─────────────────────────────────────────────────────────

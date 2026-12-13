@@ -9,7 +9,7 @@
 //   （资源随网页一起发布，与页面同源）。对着生产构建测之前先 node scripts/web-assets.mjs fetch --to dist-web/assets。
 import assert from "node:assert";
 import { createRequire } from "node:module";
-import { launchBrowser, trackJsErrors } from "./browser.mjs";
+import { fillBlanks, launchBrowser, trackJsErrors } from "./browser.mjs";
 const require = createRequire(import.meta.url);
 const notebooks = require("../../src/data/practicalNotebooks.json").notebooks;
 const expected = require("../../src/data/practicalExpected.json").expected;
@@ -129,9 +129,19 @@ async function main() {
       total.passed += c.passed;
       total.failed += c.failed;
       total.unknown += c.unknown;
-      const line = `${r.ok ? "✓" : "✗"} ${qid.padEnd(6)} 准备 ${r.prepMs}ms  运行 ${r.runMs}ms  核对 ${c.passed} 通过 / ${c.failed} 未通过 / ${c.unknown} 无从判断${r.missing?.length ? `  缺文件 ${r.missing.join("、")}` : ""}${r.error ? `  报错 第 ${r.error.line0} 行 ${r.error.ename}: ${r.error.evalue.slice(0, 120)}` : ""}`;
+      // 参考答案是能跑通的：哪一格的标准错误里出现「图没能生成」，就是运行时自己出错了——
+      // 可能是没导入 matplotlib 却去收图（假报错），也可能是图真的没画出来（垫片的字体补丁曾让带文字的图全部失败）
+      const bogus = r.cells.map((x, i) => (x.stderr.includes("图没能生成") ? i : -1)).filter((i) => i >= 0);
+      // 画图题（模板里有 plt.show()）：每显示一次就该收到一张图。harness 的 ok 不看图，图悄悄丢了也算过，所以要单独数
+      const shows = notebooks[qid].cells.join("\n").split("plt.show(").length - 1;
+      const images = r.cells.reduce((n, x) => n + x.images, 0);
+      const problems = [
+        bogus.length ? `运行时收图出错（第 ${bogus.map((i) => i + 1).join("、")} 格）：${r.cells[bogus[0]].stderr.trim().split("\n")[0]}` : "",
+        shows > 0 && images < shows ? `图丢了：显示了 ${shows} 次，只收到 ${images} 张` : "",
+      ].filter(Boolean);
+      const line = `${r.ok && !problems.length ? "✓" : "✗"} ${qid.padEnd(6)} 准备 ${r.prepMs}ms  运行 ${r.runMs}ms  核对 ${c.passed} 通过 / ${c.failed} 未通过 / ${c.unknown} 无从判断${r.missing?.length ? `  缺文件 ${r.missing.join("、")}` : ""}${r.error ? `  报错 第 ${r.error.line0} 行 ${r.error.ename}: ${r.error.evalue.slice(0, 120)}` : ""}${problems.length ? `  ✗ ${problems.join("；")}` : ""}`;
       rows.push(line);
-      if (!r.ok) {
+      if (!r.ok || problems.length) {
         for (const f of c.failedItems) rows.push(`      ${f.status === "fail" ? "✗" : "?"} ${f.label}  期望 ${JSON.stringify(f.expected)}  实际 ${JSON.stringify(f.actual)}`);
         if (r.error) rows.push(r.error.trace.join("\n"));
         results.push([false, `运行时 ${qid}`, line]);
@@ -165,7 +175,7 @@ async function uiFlow(browser, jsErrors) {
     const [a, b, c] = qid.split(".");
     return `${BASE}?page=practical-exam&group=${a}.${b}&idx=${Number(c) - 1}`;
   };
-  const QID = "2.1.4"; // 画图题：有图、有数值输出、有结果文件，跑得快（1.1.x 是把图存成文件，单元格输出里没有图）
+  const QID = "2.1.4"; // 画图题：有图、有数值输出、有结果文件，跑得快（1.1.x 的模板代码不导入 pyplot，是把图存成文件，单元格输出里没有图）
   /** 镜像一律当作不存在：所有资源只能来自站点自己的 assets/ 目录（Pages 的部署形态） */
   const blockMirrors = (ctx) =>
     SELF_ONLY ? ctx.route((u) => /npmmirror\.com|jsdelivr\.net/.test(u.hostname), (route) => route.abort()) : Promise.resolve();
@@ -202,9 +212,7 @@ async function uiFlow(browser, jsErrors) {
     }
     throw new Error("运行 10 分钟没结束");
   };
-  const fill = async (page, list) => {
-    for (let i = 0; i < list.length; i++) if (list[i]) await page.getByTestId(`blank-${i}`).fill(list[i]);
-  };
+  const fill = fillBlanks;
   const summary = (page) => page.getByTestId("check-summary").innerText();
   const store = (page) =>
     page.evaluate(() => {

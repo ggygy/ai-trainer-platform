@@ -1,4 +1,5 @@
 // 核对逻辑的自动检查：拿 scripts/fixtures/ 里的样例过一遍判分内核，断言结论符合预期（桌面应用、网页版、离线脚本共用这一套内核）。
+// 另外检查两个给网页版作答器用的纯函数：语法高亮的分词、空位输入的辅助（括号引号配对、粘贴整理）。
 // 运行：npm run test:grade            纯静态，不需要 Python
 //      npm run test:grade -- --run    另外在本机 Python 里实跑 1.1.1 的两个样例（需要应用装好的环境，见 grade-practical.ts 的 --run）
 import { execFileSync } from "node:child_process";
@@ -9,11 +10,13 @@ import { fileURLToPath } from "node:url";
 
 import pointsJson from "../../src/data/practicalPoints.json";
 import type { Store } from "../../src/lib/api";
+import { backspace, displayWidth, insertChar, tidyPaste, typeChar } from "../../src/lib/notebook/blank-edit";
 import { buildBackup, mergeBackup, mergeSummary, parseBackup } from "../../src/lib/backup";
 import { checkNotebook } from "../../src/lib/notebook/check";
 import { extractFills, fillCode } from "../../src/lib/notebook/cloze";
 import { evalCheck, evalChecks, missingFiles, type Check, type RunOutput } from "../../src/lib/notebook/expected";
 import { applyRuntime, gradeFills, gradeStatic, type FinalVerdict } from "../../src/lib/notebook/grade";
+import { highlightLines, sliceTokens, tokenizePython } from "../../src/lib/highlight";
 import { parseNotebookFile, type CellOutput } from "../../src/lib/notebook/import";
 import { gradeShortAnswer, matchFill, type PointState } from "../../src/lib/shortanswer/match";
 import { decimalsTolerance, numberVerdict } from "../../src/lib/shortanswer/numbers";
@@ -399,6 +402,85 @@ group("学习数据的导出 / 导入");
   check("读入代码作答内容：结构不对的条目跳过", codeIn.ok && Object.keys(codeIn.data.practicalCodeFills ?? {}).length === 1 && codeIn.data.practicalCodeFills?.["1.1-0"]?.[1] === "2", codeIn);
   const m3 = mergeBackup(base(), codeIn.ok ? codeIn.data : {});
   check("代码作答内容并入 store，计入填空与代码作答", m3.patch.practicalCodeFills?.["1.1-0"]?.length === 2 && m3.report.fills === 1 && mergeSummary(m3.report) === "填空与代码作答 1 题", m3);
+}
+
+// ── 语法高亮的分词（网页版作答器与参考答案用）────────────────────────────────
+{
+  group("语法高亮的分词");
+  const toks = (text: string) => tokenizePython(text).map((t) => `${t.type}:${text.slice(t.start, t.end)}`);
+  const same = (got: unknown, want: unknown) => JSON.stringify(got) === JSON.stringify(want);
+  const t1 = toks("import pandas as pd");
+  check("关键字按整词匹配，import / as 都认", same(t1, ["keyword:import", "keyword:as"]), t1);
+  check("名字里包含关键字不算（important、portrait）", tokenizePython("important = portrait").length === 0);
+  const t2 = toks("x = True; y = None; z = False");
+  check("True / None / False 算关键字", same(t2, ["keyword:True", "keyword:None", "keyword:False"]), t2);
+  const t3 = toks("print(x); len = 1; range(3)");
+  check("被调用的内建函数算关键字，同名的变量不算；数值与字符串同色", same(t3, ["keyword:print", "string:1", "keyword:range", "string:3"]), t3);
+  const t4 = toks(`print("保存为 'a.csv'")`);
+  check("双引号里的单引号：整段是一个字符串", same(t4, ["keyword:print", `string:"保存为 'a.csv'"`]), t4);
+  const t5 = toks("x = 'a#b'  # 说明 2分");
+  check("字符串里的 # 不算注释，行尾注释到行尾为止", same(t5, ["string:'a#b'", "comment:# 说明 2分"]), t5);
+  const t6 = toks("bins = [0, 18.5, 24, np.inf]");
+  check("数值与字符串同色，属性名 np.inf 不受影响", same(t6, ["string:0", "string:18.5", "string:24"]), t6);
+  const fstr = "f'均方误差: {__________}\\n'";
+  check("f 字符串整体算一个字符串（空位在花括号里也一样）", same(toks(fstr), [`string:${fstr}`]), toks(fstr));
+  const quoted = "cleaned_file_path = '__________'";
+  const q = quoted.indexOf("'");
+  const before = sliceTokens(tokenizePython(quoted), 0, q + 1);
+  const after = sliceTokens(tokenizePython(quoted), quoted.length - 1, quoted.length);
+  check("引号里的空位：字符串跨过空位，裁开后两侧的引号仍着色", before.length === 1 && before[0].start === q && after.length === 1 && after[0].type === "string", [before, after]);
+  const broken = "x = (t == ' 高 风 险 患 者\n').mean())\nprint(x)";
+  const tb = tokenizePython(broken);
+  const eol = broken.indexOf("\n");
+  check("没闭合的字符串到行尾为止，不串到下一行", tb[0]?.end === eol && tb[1]?.start === eol + 1 && tb.some((t) => broken.slice(t.start, t.end) === "print"), tb);
+  const td = toks("def show(*args, **kwargs):");
+  check("def 后面的名字单独着色", same(td, ["keyword:def", "def:show"]), td);
+  const t7 = toks("open(path, 'rb')");
+  check("引号里的 rb 不是字符串前缀", same(t7, ["keyword:open", "string:'rb'"]), t7);
+  const raw = toks("re.compile(r'\\d+')");
+  check("带前缀的字符串", same(raw, ["string:r'\\d+'"]), raw);
+  const t8 = toks("# 创建新列'RiskLevel'，根据住院天数判断风险等级 3分\nrisk_counts = data['RiskLevel'].value_counts()");
+  check("注释里的引号不影响下一行", same(t8, ["comment:# 创建新列'RiskLevel'，根据住院天数判断风险等级 3分", "string:'RiskLevel'"]), t8);
+  check(
+    "20 道题的模板：注释都不跨行",
+    CODE_QUESTIONS.every((q) => codeSpec(q)!.spec.cells.every((c) => tokenizePython(c).every((t) => t.type !== "comment" || !c.slice(t.start, t.end).includes("\n")))),
+  );
+  const refLines = ["Python 参考代码（1.1.1.ipynb）：", "import pandas as pd", "y = df['daily_steps'] # 替换为实际的目标变量名称", "(1)", "人机交互最优方式为（仅需回答 2 个最优方式）：", "a = 1"];
+  const ref = highlightLines(refLines.join("\n"));
+  const codes = ref.map((l) => l.code);
+  check("参考答案：说明文字和只有题号的行不上色，代码行上色", same(codes, [false, true, true, false, false, true]), codes);
+  const lt = (i: number) => ref[i].tokens.map((t) => `${t.type}:${refLines[i].slice(t.start, t.end)}`);
+  check("参考答案的代码行：字符串、注释都认出来，偏移相对本行", same(lt(2), ["string:'daily_steps'", "comment:# 替换为实际的目标变量名称"]), lt(2));
+  const hb = highlightLines(broken).map((l) => l.code);
+  check("参考答案里被提取弄断的字符串：断掉的那半行不上色，后面的代码行照常上色", same(hb, [true, false, true]), hb);
+}
+
+// ── 空位输入的辅助（网页版作答器用）────────────────────────────────────────
+{
+  group("空位输入的辅助");
+  const same = (got: unknown, want: unknown) => JSON.stringify(got) === JSON.stringify(want);
+  const a = typeChar("", 0, 0, "(");
+  check("左括号补上右括号，光标落在中间", same(a, { value: "()", caret: 1 }), a);
+  const b = typeChar("abc", 0, 3, "'");
+  check("有选中的文字就把它包起来", same(b, { value: "'abc'", caret: 5 }), b);
+  const c = typeChar("()", 1, 1, ")");
+  check("下一个字符就是右括号时跳过去，不再插一个", same(c, { value: "()", caret: 2 }), c);
+  const d = typeChar("x = ", 4, 4, "'");
+  check("引号成对，光标落在中间", same(d, { value: "x = ''", caret: 5 }), d);
+  check("it's 里的撇号不配对", typeChar("it", 2, 2, "'") === null);
+  check("引号后面紧跟字母时不配对（已经有一个字符串的开头）", typeChar("abc'", 0, 0, "'") === null);
+  check("括号后面紧跟字母数字时只输入前一半", typeChar("abc", 0, 0, "(") === null);
+  check("右括号按原样输入", typeChar("", 0, 0, ")") === null && typeChar("(", 1, 1, "]") === null);
+  const e = backspace("()", 1, 1);
+  check("退格删掉空的一对", same(e, { value: "", caret: 0 }), e);
+  check("退格遇到一对里有内容、或有选中区域时不处理", backspace("(a)", 2, 2) === null && backspace("()", 0, 2) === null);
+  check("中文按两个字符宽计算，字母数字算一个", displayWidth("'高风险患者'") === 12 && displayWidth("abc") === 3 && displayWidth("") === 0, displayWidth("'高风险患者'"));
+  check("粘贴：多行压成一行，去掉缩进和末尾多余的符号；括号里合法的尾逗号保留", tidyPaste("pd.read_csv(\n    'a.csv',\n);") === "pd.read_csv( 'a.csv', )");
+  check("粘贴：普通的一行只去掉首尾空白", tidyPaste("  x.tail()  ") === "x.tail()");
+  check("粘贴：Windows 换行与空行", tidyPaste("a = 1\r\n\r\n  b = 2\r\n") === "a = 1 b = 2");
+  const f = insertChar("", 0, 0, "[");
+  const g = insertChar("ab", 1, 1, "_");
+  check("输入条的符号键：括号引号走配对规则，其余原样插入", same(f, { value: "[]", caret: 1 }) && same(g, { value: "a_b", caret: 2 }), [f, g]);
 }
 
 // ── 可选：本机实跑 ─────────────────────────────────────────────────────────

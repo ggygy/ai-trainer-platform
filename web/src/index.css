@@ -11,10 +11,23 @@
  * 手机浏览器（iOS Safari / 微信内核）聚焦字号小于 16px 的输入框会自动放大整个页面，
  * 这里在小屏下把文本输入统一提到 16px；电脑端维持桌面应用的 12~13px。
  * 这条规则不放进 @layer，所以优先级高于 Tailwind 的 text-xs 等字号工具类。
+ * .blank-mirror 是代码格空位输入框上面那层着色镜像（输入框的文字是透明的），必须与输入框同字号才对得齐。
  */
 @media (max-width: 1023.98px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-  textarea {
+  textarea,
+  .blank-mirror {
     font-size: 16px;
+  }
+}
+
+/*
+ * 例外：鼠标环境下的窄窗口（把电脑浏览器拖窄、分屏）。聚焦不会放大页面，代码格里的空位与代码同字号就好——
+ * 16px 的输入框夹在 12px 的代码里，有空位的几行会忽高忽低。手机（触屏）上空位不是输入框，编辑在底部输入条里，不走这条。
+ */
+@media (max-width: 1023.98px) and (hover: hover) and (pointer: fine) {
+  input.blank-field:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  .blank-mirror {
+    font-size: inherit;
   }
 }

@@ -1,6 +1,6 @@
 // 网页版的实操题页：题目要求 + 作答 + 答案核对，桌面应用实操页里的核对卡片原样复用。
 // 代码题在「代码作答」里直接填空、运行（浏览器里的 Python 运行时）；在自己的 Jupyter 里做完的，也可以把 .ipynb / 导出的 HTML 交进来核对。
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, CircleCheck, Timer } from "lucide-react";
 import { Badge, Btn, Card, CardHead, Ghost } from "@app/components/ui";
 import ShortAnswerCheck, { AnswerPrompt } from "@app/components/practical/ShortAnswerCheck";
@@ -9,8 +9,10 @@ import NotebookImportCheck from "@app/components/practical/NotebookImportCheck";
 import { DatasetCard } from "@app/components/practical/DatasetTable";
 import { QUESTION_GROUPS, practicalTasks, taskSteps } from "@app/data/content";
 import { practicalRef } from "@app/lib/answers";
+import { highlightLines } from "@app/lib/highlight";
 import { useStore } from "@app/lib/store";
 import NotebookRunner from "../components/notebook/NotebookRunner";
+import { tokenSpans } from "../components/notebook/py-tokens";
 
 type Props = {
   groupId: string;
@@ -30,6 +32,9 @@ export default function PracticalWeb({ groupId, idx, showRef = false, onSwitch }
   const official = practicalTasks[qid];
   const steps = official?.requirements?.length ? official.requirements : taskSteps(group.id);
   const refText = practicalRef.answers[qid] ?? "";
+  /** 参考答案是「说明文字 + 代码」混排：逐行判断，代码行才上色 */
+  const refLines = useMemo(() => highlightLines(refText), [refText]);
+  const refLineText = useMemo(() => refText.split("\n"), [refText]);
 
   const practicalAnswers = useStore((s) => s.practicalAnswers);
   const savePracticalAnswer = useStore((s) => s.savePracticalAnswer);
@@ -181,8 +186,13 @@ export default function PracticalWeb({ groupId, idx, showRef = false, onSwitch }
                   {openRef ? "▾ 收起答案" : "▸ 完成后展开官方参考代码与预期输出"}
                 </button>
                 {openRef && (
-                  <pre className="text-[11px] leading-relaxed text-ink2 whitespace-pre-wrap break-words font-mono max-h-96 overflow-y-auto bg-surface2 rounded-lg p-3 selectable">
-                    {refText}
+                  <pre className="text-[11px] leading-relaxed text-ink2 whitespace-pre-wrap break-words font-mono max-h-96 overflow-y-auto bg-surface2 rounded-lg p-3 selectable" data-testid="reference-code">
+                    {refLines.map((l, i) => (
+                      <span key={i}>
+                        {l.code ? tokenSpans(refLineText[i], 0, refLineText[i].length, l.tokens, `r${i}`) : refLineText[i]}
+                        {i < refLines.length - 1 ? "\n" : ""}
+                      </span>
+                    ))}
                   </pre>
                 )}
               </>

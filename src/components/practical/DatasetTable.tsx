@@ -79,6 +79,9 @@ const selectClass = "px-2 py-1 rounded-md bg-surface2 border border-line text-[1
 export default function DatasetTable({ qid, previewRows = 30 }: { qid: string; previewRows?: number }) {
   const load = LOADERS[qid];
   const [data, setData] = useState<Dataset | null>(null);
+  /** 没加载出来（网络中断或太慢）；retry 是点过几次重试，点一次重新加载 */
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [sheetAt, setSheetAt] = useState(0);
   const [preview, setPreview] = useState(false);
   const [sort, setSort] = useState<{ col: number; asc: boolean } | null>(null);
@@ -90,13 +93,20 @@ export default function DatasetTable({ qid, previewRows = 30 }: { qid: string; p
   useEffect(() => {
     if (!load) return;
     let alive = true;
-    load().then((m) => {
-      if (alive) setData(m.default as Dataset);
-    });
+    setFailed(false);
+    // 分包在网络差时会下载失败：不留在这句话上等，告诉用户并让他重试
+    load().then(
+      (m) => {
+        if (alive) setData(m.default as Dataset);
+      },
+      () => {
+        if (alive) setFailed(true);
+      },
+    );
     return () => {
       alive = false;
     };
-  }, [load]);
+  }, [load, retry]);
 
   const sheet = data?.sheets[sheetAt];
   const columns = useMemo(() => (sheet ? sheet.columns.map((name, c) => stats(sheet.rows, c, name)) : []), [sheet]);
@@ -127,7 +137,15 @@ export default function DatasetTable({ qid, previewRows = 30 }: { qid: string; p
   );
 
   if (!load) return null;
-  if (!sheet || !data) return <div className="text-[11px] text-ink3">正在加载数据集…</div>;
+  if (!sheet || !data)
+    return failed ? (
+      <div className="text-[11px] text-ink3" data-testid="dataset-failed">
+        数据集没加载出来（网络中断或太慢）。
+        <Ghost onClick={() => setRetry((n) => n + 1)}>重试</Ghost>
+      </div>
+    ) : (
+      <div className="text-[11px] text-ink3">正在加载数据集…</div>
+    );
   const file = data.meta.source.split("/").pop() ?? data.meta.source;
   const numericCols = columns.map((c, i) => (c.numeric ? i : -1)).filter((i) => i >= 0);
 

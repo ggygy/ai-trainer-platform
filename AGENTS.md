@@ -20,11 +20,11 @@ npm run build          # tsc（严格模式）+ vite 生产构建 —— 交付�
 npm run test:ui        # playwright-core + 系统 Edge 无头 E2E（10 场景，需 vite dev 已在 1420 运行；T5 含实操核对，T8 含导出 / 导入）
 npm run test:full      # 全真模考完整回归：导入答案→官方卷 190 题全答→判分 100→落库（同样需 vite dev）
 npm run grade -- <文件>  # 实操答案离线核对：.ipynb / Jupyter 导出的 HTML / 简答 .txt / 桌面版导出的 JSON（--help 看全部选项）
-npm run test:grade     # 实操核对逻辑的自动检查（84 项，含学习数据导入导出；纯静态，-- --run 另在本机环境实跑 1.1.1 的两个样例）
+npm run test:grade     # 实操核对逻辑的自动检查（120 项，含学习数据导入导出、语法高亮的分词、空位输入的按键规则；纯静态，-- --run 另在本机环境实跑 1.1.1 的两个样例）
 npm run dev:web        # 纯网页版 dev（vite，端口 5173；手机在同一局域网访问加 -- --host）
 npm run build:web      # 网页版类型检查 + 生产构建 → dist-web/（部署在子路径时 BASE_PATH=/repo/ npm run build:web）
 npm run preview:web    # 预览 dist-web（端口 4173）
-npm run test:web       # 网页版 E2E（电脑 1440×900，8 场景，需 dev:web 已在 5173 运行）；npm run test:web -- --mobile 跑手机 390×844 的 5 个场景
+npm run test:web       # 网页版 E2E（电脑 1440×900，8 场景，需 dev:web 已在 5173 运行）；npm run test:web -- --mobile 跑手机 390×844 的 5 个场景（触屏：代码题的空位靠底部输入条填）
                        #   只测界面与静态核对：资源请求全部拦截，不需要资源目录
 npm run test:runtime   # 网页版浏览器运行时 E2E：20 道代码题填入参考答案、在浏览器里跑完并核对（71 项），再走正式界面的填空 / 运行 / 报错定位
                        #   需要 dev:web 已运行 + 本地资源目录（node scripts/web-assets.mjs sync，见脚本头部；约 340MB，不进仓库）；-- --cold 每题用空缓存
@@ -66,15 +66,18 @@ src/
     questions.ts         # 按错题 key（j/s/m/oj/os/om+序号）反查题干/选项/答案/考点（答题回顾与错题展开共用）
     updater.ts           # 应用内更新封装（plugin-updater）：检查/下载进度/重启；APP_VERSION 取自 package.json
     text.ts              # 文本归一化（norm / plain），题库比对与实操核对共用
+    highlight.ts         # Python 语法高亮的分词（纯函数，桌面版不引用）：tokenizePython 整篇分词（关键字 / 字符串与数值 / 注释 / 函数名，偏移是 UTF-16 下标），
+                         # sliceTokens 把跨过空位的 token 裁开，highlightLines 给「说明文字 + 代码」混排的参考答案逐行判断该不该上色
     notebook/            # 代码题核对：template 解析模板 → cloze 逐空提取 → compare 逐空比对 → grade 判分并与运行结果合并；import 读 .ipynb / 导出的 HTML；expected 运行核对项
                          # runtime-prelude.py：执行模板代码前先跑的兼容垫片（桌面版 Jupyter 内核与网页版共用），必须可重复执行（每个补丁都有 _atp_patched 守卫）
+                         # blank-edit.ts：空位输入的按键规则（纯函数）：括号引号自动配对、退格删掉空的一对、粘贴的多行并成一行、显示宽度（中文算 2）
     shortanswer/         # 简答 / 填空核对：keys 提取关键词、match 要点对照（要点名、数值、关键词、相似度、区分词）、score 按官方口径估分
     practical/specs.ts   # 实操核对规格数据的唯一入口（判分逻辑是纯函数，不 import JSON，规格由调用方传入）
     practical/records.ts # 核对结果在 store 里的类型（practice[qKey].check：short / fills / code 三种，可并存）
   pages/                 # 8 个页面组件；深链接 ?page=<id>&paper=official&group=2.2&idx=0&ref=1
                          # 共享页面是手机优先 + lg:（≥1024px）电脑布局；Dashboard / Guide / PracticalTrain 带 web 可选属性，网页版里隐藏本机环境相关入口
   components/            # ui.tsx 基础件、exam-ui.tsx 考试件、ExamReview 答题回顾（考后逐题对照/错题展开/场次回看共用）、Sidebar（底部含检查更新入口）、UpdateModal 更新弹窗
-    practical/           # 实操页的核对卡片：ShortAnswerCheck 要点核对（含 AnswerPrompt 答题卷要求）、OutlineFill 填空、NotebookImportCheck 导入 .ipynb / HTML、DatasetTable 数据集（按需加载）、check-ui 共用小件
+    practical/           # 实操页的核对卡片：ShortAnswerCheck 要点核对（含 AnswerPrompt 答题卷要求）、OutlineFill 填空、NotebookImportCheck 导入 .ipynb / HTML、DatasetTable 数据集（按需加载，失败时给提示和重试）、check-ui 共用小件
 src-tauri/src/commands/  # mod.rs 平台原语（shell_command：mac=zsh 登录壳 / win=cmd /C + CREATE_NO_WINDOW）
                          # env.rs 环境检测/安装（Python 优先 uv 托管：~/.local/bin/uv → uv python 3.13 → 应用专属 venv（mac ~/Library/Application Support/AI Trainer Prep/venv），检测/安装/Jupyter 一律 venv 优先，uv 失败回退系统 pip；（Python 候选探测：mac=python3，win=python→py -3→常见安装目录全路径回落；PEP 668 失败自动加 --break-system-packages；install_python 可应用内装 Python：win=winget/python.org 静默装、mac=下载官方 pkg 开图形安装器）
                          # jupyter.rs 子进程起停（端口 8889，stderr 流式解析 token；win 停止用 taskkill /T 杀进程树）
@@ -97,13 +100,19 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
   src/lib/route.ts       # Route 与 parseRoute / toSearch（参数含义同桌面深链，网页版另加 ?chapter=）
   src/components/WebNav.tsx # 电脑端侧栏（没有环境助手与更新入口）+ 手机顶栏与底部 tab；两处都有「运行资源地址」设置入口
   src/components/AssetSettings.tsx # 运行资源地址设置弹窗（填自己的资源目录、看缓存占用、清缓存）
-  src/pages/PracticalWeb.tsx # 实操作答页：题目要求 + 简答 + 代码作答器 + 核对卡片 + 填空 + 数据集 + 参考答案 + 上/下一题
+  src/pages/PracticalWeb.tsx # 实操作答页：题目要求 + 简答 + 代码作答器 + 核对卡片 + 填空 + 数据集 + 参考答案（代码行上色）+ 上/下一题
   src/lib/tauri/         # Tauri 各模块在网页里的空实现（isTauri() 恒为 false，正常走不到）
-  src/lib/useMediaQuery.ts   # useIsMobile()：（max-width: 1023.98px），与样式里的 lg: 断点一致
+  src/lib/useMediaQuery.ts   # useIsMobile()：（max-width: 1023.98px），与样式里的 lg: 断点一致；useIsTouch()：(hover: none) and (pointer: coarse)，代码题的空位在触屏上换成底部输入条
+  src/index.css          # 复用桌面版样式；另登记源码目录给 Tailwind 扫描；小屏下把文本输入统一提到 16px（防 iOS 聚焦放大，例外见文件里的注释）
   src/lib/notebook-export.ts # 作答器的纯函数：运行结果 → 核对输入、导出 .ipynb（nbformat 4.4）、下载文件、数据行数
   src/components/notebook/   # 代码作答器（只网页版用）
     NotebookRunner.tsx   #   填空 / 检查答案 / 从头运行 / 停止 / 重启内核 / 导出；填写内容落 practicalCodeFills，核对结果落 practice[key].check.code（source = "runner"）
-    ClozeCode.tsx        #   单元格源码：官方模板只读，下划线处是内联输入框（Tab / 回车在空位间跳）；下划线颜色 = 逐空结论，报错行高亮
+                         #   空位导航（上一个 / 第 N 个 / 下一个 / 下一个没填的）：电脑上把焦点挪过去，触屏上打开输入条
+    ClozeCode.tsx        #   单元格源码：官方模板只读，下划线处是空位（BlankSlot）；模板代码有语法高亮；太长的行折行（续行与行号后的代码对齐）；下划线颜色 = 逐空结论，报错行高亮
+    BlankSlot.tsx        #   一个空位：电脑上是代码行里的内联输入框（宽度以原卷下划线长度为底线，填写内容透明显色、上面盖一层着色镜像）；触屏上是点按目标
+    BlankSheet.tsx       #   触屏的底部输入条：点空位弹出，16px 输入框 + 一排符号键 + 上一个 / 下一个 / 完成
+    useBlankEdit.ts      #   两种输入框共用的按键处理（配对、退格、粘贴），写回内容后把光标放回该在的位置
+    py-tokens.tsx        #   token → 着色的 span（代码格、空位镜像、输入条、参考答案共用）
     CellOutput.tsx       #   输出区：运行中 / 标准输出 / 图 / 标准错误 / 报错与回溯 / 「内容已过时」
   src/lib/runtime/      # 浏览器 Python 运行时
     protocol.ts         #   页面 ↔ Python 线程 ↔ 推理线程的消息类型，以及单元格跑完的结果（CellRun，与导入 .ipynb 的结构对齐）
@@ -118,7 +127,7 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
   public/                # 网页版的静态文件：index 图标、manifest.webmanifest（添加到主屏幕；不做 Service Worker）、assets/fonts 中文字体
   dev/harness.html + src/dev/harness.ts # 调试页（不进构建产物）：不经过界面直接准备一道题、运行、核对，给 runtime-test 驱动
   scripts/ui-test.mjs    # 网页版 E2E（电脑 / --mobile），夹具与桌面版共用 scripts/fixtures/
-  scripts/runtime-test.mjs # 浏览器运行时 E2E：调试页连跑 20 题 + 正式界面的填空 / 运行 / 报错定位；scripts/browser.mjs 是两个脚本共用的浏览器启动
+  scripts/runtime-test.mjs # 浏览器运行时 E2E：调试页连跑 20 题 + 正式界面的填空 / 运行 / 报错定位；scripts/browser.mjs 是两个脚本共用的浏览器启动与填空辅助（fillBlanks：电脑直接填、触屏走输入条）
 ```
 
 ## 架构决策记录（ADR）
@@ -165,7 +174,17 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
 - **网页版不新增对 Tauri 的依赖**：共享代码里新引用一个 `@tauri-apps/*` 模块，要在 `web/vite.config.ts` 里补别名
   指向 `web/src/lib/tauri/` 下的空实现；`isTauri()` 为 false 的分支就是网页版的分支。网页版自己的文件用 `@app/` 引用 `src/`。
 - **手机端文本输入字号 ≥16px**：iOS Safari / 微信内核聚焦小字号输入框会放大整个页面。`web/src/index.css` 里有一条
-  小屏下的媒体查询统一兜底，不要再给输入框写 `!text-xs` 之类去覆盖它。
+  小屏下的媒体查询统一兜底，不要再给输入框写 `!text-xs` 之类去覆盖它。唯一的例外是鼠标环境下的窄窗口（`(hover: hover) and (pointer: fine)`）：
+  聚焦不会放大页面，代码格里的空位（`.blank-field`）与代码同字号。
+- **代码题的空位（作答器）**：
+  - 测试标识 `blank-<序号>` 只给空位用——E2E 按 `[data-testid^="blank-"]` 数空位（1.1.1 是 22 个），别的东西（输入条、导航上的位置）
+    要换前缀（现在是 `slot-sheet` / `slot-context` / `slot-pos`）。空位的 `id` 也是 `blank-<序号>`（导航靠 `getElementById` 聚焦）。
+  - 触屏上（`useIsTouch()`）空位是 `<button>`，只用来显示和点按；编辑一律在底部输入条（`BlankSheet`）里，不要去聚焦代码行里的小输入框——
+    手机上点不准，聚焦还会让页面放大。电脑上空位是内联输入框，Tab / Shift+Tab / 回车在空位间跳。E2E 里往空位填内容用 `fillBlanks`，两种形态都能走。
+  - 结论色挂在空位元素上（`border-ok` / `border-warn` / `border-bad` …，E2E 靠它断言）；空位不能嵌在别的 button 里。
+  - 代码格不横向滚动：太长的行折行，续行与行号后的代码对齐（`ClozeCode`）。
+- **语法高亮只用 `code-*` 颜色**（`--color-code-keyword / string / comment / def`）：作答器里的蓝 / 绿 / 黄 / 红表示核对结论，不要再拿它们给代码上色。
+  分词是容错的手写扫描器（`lib/highlight.ts`），不追求完整语法；新增用到它的地方先在 `scripts/practical/grade-fixtures.ts` 里补几条分词检查。
 - **浏览器运行时是单例、内核状态靠「前 prefix 格」追踪**（`NotebookRunner`）：换题不换 Python 线程（已加载的库留着复用），
   所以只有当前题已经就绪时才保留内核状态；`prepare` 真正执行（首次、被停掉后重试、切题回来）一定会重置内核，
   之前的输出要标成过时。`runtime.run(cells, 0, k)` 的 from = 0 才会恢复干净的素材目录并清空变量——中途接续着跑时别传 0。
@@ -182,6 +201,16 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
 - **模块线程的坑**：脚本语法错误不会回包、只触发 `error` 事件，每个 worker 都必须挂 `onerror` 并把未完成的请求全部 reject；
   开发模式下线程脚本会引 `/@vite/client`，测试里不能屏蔽它；`configureServer` 钩子不能有返回值（返回了就变成 post 钩子）。
   FS 删不掉当前工作目录（EBUSY），要先 chdir 走。Pyodide 的 `plt.show()` 不关图，垫片里把它换成「显示后关闭」（Jupyter 的语义）。
+- **`runner.py` 的 `_figures()` 不自己导入 matplotlib**：只从 `sys.modules` 里取题目代码已经导入过的 pyplot，没导入过就当作没有图。
+  20 道代码题里有 13 道不声明 matplotlib（1.1.1、2.1.1、2.1.2、全部 2.2.x 与 3.2.x），在这里 import 会失败，失败再被记成
+  「图没能生成」，每一格都凭空多一行报错（2026-12-13 线上就是这样）。`runtime-test` 现在把「标准错误里出现『图没能生成』」判为失败。
+- **垫片里不要用子类替换 matplotlib 的 `FontProperties`**（现在是包一层原来的 `__init__`）：3.10 的 `font_manager` 在运行时按模块里的名字
+  去找这个类（`_find_fonts_by_props` → `FontProperties._from_any`），换成子类之后，text / legend 按原类造出来的对象不再被认作字体属性，
+  被当成字典解包，凡是带文字的图（刻度、标题、图例、饼图标签）全部画不出来。3.11 没有这个问题，本机（应用环境 3.11.2）复现不出来，
+  只有 `npm run test:runtime` 能发现（浏览器里就是 3.10.8）。给第三方库打补丁一律改方法、不换类；`runtime-test` 现在会数图
+  （模板里每个 `plt.show()` 至少收到一张），图悄悄丢了也算失败。要在本机复现浏览器里的行为，临时建一个环境装同版本的库
+  （`uv venv /tmp/x --python 3.13 && uv pip install --python /tmp/x/bin/python matplotlib==3.10.8 --index-url https://mirrors.aliyun.com/pypi/simple/`），
+  执行垫片后画一张带文字的图。
 - **网页版的资源从哪来**：优先级是「与应用放在一起的资源目录（或用户填的地址）→ 公开镜像」。GitHub Pages 上资源目录随网页
   一起发布（`pages.yml` 构建后跑 `web-assets.mjs fetch`，与页面同源）；本地开发时 dev 服务器把 `.web-assets/` 挂在 `/assets/`。
   **GitHub Release 只能当存储，不能当来源**：它的附件不带跨域头，浏览器的 `fetch` 读不了（2026-12-12 无头浏览器实测：

@@ -19,6 +19,11 @@
   --color-bad-soft: #fdeaea;
   --color-inkwell: #0b1220;
   --color-inkwell2: #16213a;
+  /* 代码语法高亮：避开作答器里表示核对结论的蓝 / 绿 / 黄 / 红 */
+  --color-code-keyword: #6d28d9;
+  --color-code-string: #0f766e;
+  --color-code-comment: #7b88a0;
+  --color-code-def: #a21caf;
   --font-sans: "Noto Sans SC", "PingFang SC", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius-card: 14px;

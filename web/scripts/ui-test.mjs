@@ -1,10 +1,10 @@
 // 网页版（H5 / PC）的自动化 UI 测试：playwright-core + 系统 Edge（无头）
 // 运行：node web/scripts/ui-test.mjs             电脑 1440×900（侧栏）
-//       node web/scripts/ui-test.mjs --mobile    手机 390×844（顶栏 + 底部 tab，触屏）
+//       node web/scripts/ui-test.mjs --mobile    手机 390×844（顶栏 + 底部 tab，触屏：代码题的空位靠底部输入条填）
 // 需先起网页版 dev server：npm run dev:web（端口 5173）
 // 代码题在浏览器里真正运行 Python 的部分不在这里（要下载运行时和素材，见 npm run test:runtime）；这里把资源请求全部拦掉。
 import assert from "node:assert";
-import { launchBrowser, trackJsErrors } from "./browser.mjs";
+import { fillBlanks, launchBrowser, trackJsErrors } from "./browser.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -188,6 +188,21 @@ async function run() {
       // 代码作答器：官方模板只读，下划线处是输入框；导入的填写内容可以带回作答器，填写内容自动落库，「检查答案」用同一套判分
       assert.equal(await page.locator('[data-testid^="blank-"]').count(), 22, "1.1.1 应有 22 个空位输入框");
       assert.equal(await page.getByText("展开模板", { exact: false }).count(), 0, "只读的代码模板卡已被作答器取代");
+      // 模板代码有语法高亮；空着的空位不窄于原卷这段下划线
+      const code = page.locator('[data-testid="code-1"]');
+      assert.ok((await code.locator('[data-token="keyword"]').count()) >= 2, "代码格里的关键字（import / as）应有着色标记");
+      assert.ok((await code.locator('[data-token="string"]').count()) >= 2, "代码格里的字符串应有着色标记");
+      const slotBox = await page.getByTestId("blank-0").evaluate((el) => {
+        const probe = document.createElement("span");
+        probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+        probe.style.font = getComputedStyle(el).font;
+        probe.textContent = "0".repeat(50);
+        el.parentElement.appendChild(probe);
+        const ch = probe.getBoundingClientRect().width / 50;
+        probe.remove();
+        return { w: el.getBoundingClientRect().width, ch, run: el.nextElementSibling.textContent.length };
+      });
+      assert.ok(slotBox.run >= 5 && slotBox.w >= slotBox.run * slotBox.ch, `空着时空位宽度（${slotBox.w.toFixed(0)}px）不应小于下划线长度（${slotBox.run} 字符 ≈ ${(slotBox.run * slotBox.ch).toFixed(0)}px）`);
       await page.getByRole("button", { name: "填入作答器" }).click();
       const v0 = await page.getByTestId("blank-0").inputValue();
       assert.ok(v0.trim(), "「填入作答器」应把导入文件里的填写内容放进空位");
@@ -203,6 +218,40 @@ async function run() {
       await page.keyboard.press("Escape");
       await page.getByTestId("asset-settings").waitFor({ state: "hidden", timeout: 5000 });
       await noScroll("代码题");
+      // 空位输入的辅助：括号自动配对（光标落在中间）、粘贴的多行并成一行、一键跳到没填的空
+      const slot = page.getByTestId("blank-21");
+      await page.getByTestId("blank-20").fill("");
+      await slot.fill("");
+      await slot.click();
+      await page.keyboard.type("np.where(");
+      assert.equal(await slot.inputValue(), "np.where()", "输入左括号应自动补上右括号");
+      assert.equal(await slot.evaluate((el) => el.selectionStart), 9, "配对之后光标应落在括号中间（np.where 共 8 个字符，光标在第 9 位）");
+      await slot.evaluate((el) => {
+        const dt = new DataTransfer();
+        dt.setData("text/plain", "  a,\n        b \n");
+        el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+      });
+      assert.equal(await slot.inputValue(), "np.where(a, b)", "粘贴进来的多行代码应并成一行、去掉多余的空白");
+      // 「下一个没填的」：落在当前空位之后第一个还空着的空，后面没有了就绕回第一个（空白或只有下划线都算没填）
+      const emptiesNow = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll('[data-testid^="blank-"]')]
+            .filter((el) => {
+              const v = el.value.trim();
+              return !v || /^_+$/.test(v);
+            })
+            .map((el) => Number(el.dataset.testid.slice(6))),
+        );
+      const empties = await emptiesNow();
+      assert.ok(empties.includes(20) && !empties.includes(21), `清空过的空位应算没填（现在没填的是 ${JSON.stringify(empties)}）`);
+      const focusedBlank = () => page.evaluate(() => document.activeElement?.id ?? "");
+      await page.getByTestId("next-empty").click();
+      await page.waitForFunction((id) => document.activeElement?.id === id, `blank-${empties[0]}`, { timeout: 3000 });
+      assert.match(await page.getByTestId("slot-pos").innerText(), new RegExp(`第 ${empties[0] + 1} / 22 空`), "导航上应显示当前是第几个空");
+      await page.getByTestId("next-empty").click();
+      const second = empties.find((id) => id > empties[0]) ?? empties[0];
+      await page.waitForFunction((id) => document.activeElement?.id === id, `blank-${second}`, { timeout: 3000 });
+      await noScroll("空位输入");
 
       // 填空
       await sel.selectOption("4.1-0");
@@ -212,10 +261,19 @@ async function run() {
       await page.getByRole("button", { name: "对照检查" }).click();
       await see("约 4.5 / 5 分");
 
-      // 数据集 + 上/下一题
+      // 数据集 + 上/下一题。数据集是按需加载的分包：下载失败时要给出提示、能重试（先拦一次，再放开）
+      const datasetReq = /\/src\/data\/datasets\/3\.1\.3\.json/;
+      const errsBefore = jsErrors.length;
+      await page.route(datasetReq, (route) => route.abort());
       await sel.selectOption("3.1-2");
+      await page.getByTestId("dataset-failed").waitFor();
+      assert.equal(await page.getByTestId("dataset").count(), 0, "数据集没加载出来时不应显示空的表格");
+      await page.unroute(datasetReq);
+      await page.getByTestId("dataset-failed").getByRole("button", { name: "重试" }).click();
       await page.getByTestId("dataset").waitFor();
       await see("16800 行 × 3 列");
+      // 被拦掉的那一次加载会在控制台留一条「加载失败」，是测试自己制造的，不算页面报错
+      for (let i = jsErrors.length - 1; i >= errsBefore; i--) if (/datasets\/3\.1\.3\.json/.test(jsErrors[i])) jsErrors.splice(i, 1);
       await noScroll("Excel 分析题");
       await page.getByRole("button", { name: "下一题" }).click();
       await see("3.1.4");
@@ -366,7 +424,7 @@ async function run() {
     });
 
     // M4 实操作答（手机）
-    await step("M4 实操作答（手机）：输入框 16px → 填空核对 → 要点核对 → 代码作答器（静态核对，不自动下载）→ 标记完成", async () => {
+    await step("M4 实操作答（手机）：输入框 16px → 填空核对 → 要点核对 → 代码作答器（点空位弹输入条，静态核对，不自动下载）→ 标记完成", async () => {
       await nav(TAB.practical);
       await page.locator("button", { hasText: "开始练习" }).nth(0).click();
       await see("1.1.1");
@@ -390,14 +448,30 @@ async function run() {
       await see("已完成");
       await sel.selectOption("1.1-0");
       await see("1.1.1");
-      // 代码作答器：手机上不自动下载运行环境；有空没填就点运行只会提示；填完后「检查答案」即时出逐空结论
-      assert.equal(await page.locator('[data-testid^="blank-"]').count(), 22, "1.1.1 应有 22 个空位输入框");
-      assert.equal(await fontSize(page.getByTestId("blank-0")), "16px", "手机上空位输入框字号应为 16px");
+      // 代码作答器（触屏）：空位是点按目标，点一下从底部输入条里填——代码行里的小输入框在手机上点不准，聚焦还会让页面放大。
+      // 手机上不自动下载运行环境；有空没填就点运行会提示并打开第一个没填的空；填完后「检查答案」即时出逐空结论
+      assert.equal(await page.locator('[data-testid^="blank-"]').count(), 22, "1.1.1 应有 22 个空位");
+      assert.equal(await page.getByTestId("blank-0").evaluate((el) => el.tagName), "BUTTON", "触屏上空位应是点按目标，不是输入框");
+      const sheet = page.getByTestId("slot-sheet");
+      await page.getByTestId("blank-0").tap();
+      await sheet.waitFor();
+      assert.equal(await fontSize(page.getByTestId("fill-editor")), "16px", "输入条里的输入框字号应为 16px");
+      await page.getByTestId("fill-editor").fill("pd.read_csv");
+      await sheet.getByRole("button", { name: "(", exact: true }).tap();
+      assert.equal(await page.getByTestId("fill-editor").inputValue(), "pd.read_csv()", "点符号键应插入并自动配对");
+      await noScroll("输入条打开时");
+      await sheet.getByRole("button", { name: "完成", exact: true }).tap();
+      await sheet.waitFor({ state: "hidden" });
+      assert.equal(await page.getByTestId("blank-0").innerText(), "pd.read_csv()", "填完点「完成」后空位应显示填写内容");
+      await see("已填 1 / 22 空");
       await page.getByRole("button", { name: "运行验证" }).waitFor();
       assert.equal(await page.getByTestId("runtime-loading").count(), 0, "手机上不应自动下载运行环境");
       await page.getByRole("button", { name: "从头运行" }).click();
       await see("个空没填");
-      for (let i = 0; i < blanks["1.1.1"].ref.length; i++) if (blanks["1.1.1"].ref[i]) await page.getByTestId(`blank-${i}`).fill(blanks["1.1.1"].ref[i]);
+      await sheet.waitFor();
+      assert.match(await sheet.innerText(), /第 2 \/ 22 空/, "没填完就运行：应打开第一个没填的空的输入条");
+      await fillBlanks(page, blanks["1.1.1"].ref);
+      assert.equal(await sheet.count(), 0, "填完后输入条应已收起");
       await page.getByRole("button", { name: "检查答案" }).click();
       await see("得分 22 / 22 分");
       await see("来源：网页版逐空比对");

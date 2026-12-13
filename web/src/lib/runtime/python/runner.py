@@ -11,6 +11,7 @@ import base64
 import contextlib
 import io
 import os
+import sys
 import traceback
 
 MAX_STREAM = 20000  # 单元格 stdout 保留的上限（字符）；核对项都在前面的输出里
@@ -79,10 +80,13 @@ _fig_errors = []  # 渲染图时的报错：不算单元格报错，但要写进
 def _figures():
     """把还开着的图渲染成 PNG（base64）并关掉。某一张渲染失败不抛出（Jupyter 里画图的错也只显示在输出里），
     但要记下来写进标准错误——否则图凭空消失，连一句提示都没有"""
+    # 只在题目代码已经导入过 pyplot 时才收图：没导入过就不可能有图。这里不去导入 matplotlib——多数题不声明这个包，
+    # 导入会失败，失败又会被下面的 except 记成「图没能生成」，每一格都凭空多一行报错
+    plt = sys.modules.get("matplotlib.pyplot")
+    if plt is None:
+        return []
     out = []
     try:
-        import matplotlib.pyplot as plt
-
         for num in plt.get_fignums()[:MAX_IMAGES]:
             try:
                 b = io.BytesIO()

@@ -1,20 +1,22 @@
 // 代码题作答器（网页版）：在浏览器里填空、运行、看输出与结果文件、核对、导出。
-// 模板原文只读，下划线处是内联输入框；「从头运行」在 Python 线程里按顺序执行各格（同一个内核，状态延续）。
+// 模板原文只读，下划线处是空位：电脑上是代码行里的内联输入框，触屏上点一下从底部输入条里填。「从头运行」在 Python 线程里按顺序执行各格（同一个内核，状态延续）。
 // 核对结果写进 store 的 practice[qKey].check.code（source = "runner"），逐空明细由下方的「导入核对」卡展示。
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Play, RotateCcw, Square, TriangleAlert, X } from "lucide-react";
 import { Badge, Btn, Card, CardHead, Ghost, Progress } from "@app/components/ui";
 import { mergeRun } from "@app/lib/notebook/check";
 import { fillCode } from "@app/lib/notebook/cloze";
+import type { BlankEdit } from "@app/lib/notebook/blank-edit";
 import { applyRuntime, gradeFills } from "@app/lib/notebook/grade";
 import { codeSpec, expectedOf } from "@app/lib/practical/specs";
 import { useStore } from "@app/lib/store";
 import { runtime, useRuntime } from "../../lib/runtime/client";
 import { assetBases, downloadEstimate, heavyReason, mb, questionAssets } from "../../lib/runtime/packages";
 import type { CellRun, RunFile } from "../../lib/runtime/protocol";
-import { useIsMobile } from "../../lib/useMediaQuery";
+import { useIsMobile, useIsTouch } from "../../lib/useMediaQuery";
 import { dataRows, downloadBlob, downloadRunFile, emptyBlanks, filledCount, NOT_RUN, sizeText, toNotebook, toRunOutput, toRuntimeError } from "../../lib/notebook-export";
 import { openAssetSettings } from "../AssetSettings";
+import BlankSheet from "./BlankSheet";
 import CellOutput from "./CellOutput";
 import ClozeCode from "./ClozeCode";
 
@@ -25,6 +27,8 @@ export default function NotebookRunner({ qKey, qid }: { qKey: string; qid: strin
   const got = codeSpec(qid);
   const state = useRuntime();
   const mobile = useIsMobile();
+  /** 触屏：空位只用来显示和点按，编辑在底部输入条里 */
+  const touch = useIsTouch();
   const stored = useStore((s) => s.practicalCodeFills?.[qKey]);
   const saveCodeFills = useStore((s) => s.saveCodeFills);
   const setPracticeCheck = useStore((s) => s.setPracticeCheck);
@@ -43,6 +47,10 @@ export default function NotebookRunner({ qKey, qid }: { qKey: string; qid: strin
   const [estimate, setEstimate] = useState<{ total: number; remaining: number } | null>(null);
   const [tick, setTick] = useState(0);
   const [showFiles, setShowFiles] = useState<Record<string, boolean>>({});
+  /** 正在填的空（触屏输入条打开时） */
+  const [editing, setEditing] = useState<number | null>(null);
+  /** 当前空位：上一个 / 下一个从它出发，没点过任何空位时是 -1 */
+  const [active, setActive] = useState(-1);
   /** 前 prefix 格的输出是「当前」的（内核状态与它们一致）；改了某一格的空，它和后面的格都算过时 */
   const [prefix, setPrefixState] = useState(0);
   const prefixRef = useRef(0);
@@ -165,9 +173,7 @@ export default function NotebookRunner({ qKey, qid }: { qKey: string; qid: strin
     const empty = emptyBlanks(spec, fills, from, k);
     if (empty.length) {
       setNotice(`第 ${from + 1}${from === k ? "" : ` 到 ${k + 1}`} 格还有 ${empty.length} 个空没填，填完再运行。`);
-      const first = document.getElementById(`blank-${empty[0]}`);
-      first?.scrollIntoView({ block: "center", behavior: "smooth" });
-      first?.focus({ preventScroll: true });
+      gotoBlank(empty[0]);
       return;
     }
     setNotice(null);
@@ -218,10 +224,11 @@ export default function NotebookRunner({ qKey, qid }: { qKey: string; qid: strin
     setNotice("内核已重启，变量已清空。请从第一格重新运行。");
   };
 
-  const onFill = (id: number, value: string) => {
+  const onEdit = (id: number, edit: BlankEdit) => {
     setFills((f) => {
+      if (f[id] === edit.value) return f;
       const next = [...f];
-      next[id] = value;
+      next[id] = edit.value;
       return next;
     });
     const cell = got?.spec.blanks[id]?.cell ?? 0;
@@ -245,14 +252,25 @@ export default function NotebookRunner({ qKey, qid }: { qKey: string; qid: strin
   const sizeNote = !estimate ? "" : estimate.remaining > 0 ? `首次要下载约 ${mb(estimate.remaining)}` : "所需文件已在本机";
   const lastCell = spec.cells.length - 1;
 
-  // 空位导航：按顺序在输入框之间跳
-  const jumpBlank = (delta: number) => {
-    const active = document.activeElement?.id.match(/^blank-(\d+)$/);
-    const cur = active ? Number(active[1]) : -1;
-    const next = Math.min(spec.blanks.length - 1, Math.max(0, cur + delta));
+  // 空位导航：电脑上把焦点挪到那个空位；触屏上打开底部输入条
+  const gotoBlank = (id: number) => {
+    const next = Math.min(spec.blanks.length - 1, Math.max(0, id));
+    setActive(next);
+    if (touch) {
+      setEditing(next);
+      return;
+    }
     const el = document.getElementById(`blank-${next}`);
-    el?.scrollIntoView({ block: "center", behavior: "smooth" });
-    el?.focus({ preventScroll: true });
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.focus({ preventScroll: true });
+  };
+  /** 上一个 / 下一个：从当前空位出发；还没点过空位时，下一个从第一个开始、上一个从最后一个开始 */
+  const jumpBlank = (delta: number) => gotoBlank((active < 0 ? (delta > 0 ? -1 : spec.blanks.length) : active) + delta);
+  const empties = emptyBlanks(spec, fills, 0, lastCell);
+  /** 当前空位之后第一个还空着的空，没有就绕回第一个 */
+  const nextEmpty = () => {
+    if (empties.length) gotoBlank(empties.find((id) => id > active) ?? empties[0]);
   };
 
   return (
@@ -266,7 +284,7 @@ export default function NotebookRunner({ qKey, qid }: { qKey: string; qid: strin
         }
       />
       <div className="text-[11px] text-ink3 leading-relaxed mb-2.5">
-        在下划线的空位里填写，其余代码是官方模板、不能改。
+        {touch ? "点代码里的空位填写" : "在下划线的空位里填写，Tab / 回车跳到下一个空"}，其余代码是官方模板、不能改；括号和引号会自动配对，粘贴进来的多行代码会并成一行。
         {mobile
           ? "填完后点「检查答案」逐空比对；点「运行验证」会在浏览器里运行并核对输出。"
           : big
@@ -381,12 +399,22 @@ export default function NotebookRunner({ qKey, qid }: { qKey: string; qid: strin
           <span className="text-accent">蓝</span> = 没填
         </span>
         <span className="flex items-center gap-1 shrink-0">
-          <button onClick={() => jumpBlank(-1)} aria-label="上一个空" className="px-1.5 py-0.5 rounded hover:bg-surface2">
+          <button onClick={() => jumpBlank(-1)} aria-label="上一个空" className="p-1.5 rounded hover:bg-surface2">
             <ChevronLeft size={13} />
           </button>
-          空位跳转
-          <button onClick={() => jumpBlank(1)} aria-label="下一个空" className="px-1.5 py-0.5 rounded hover:bg-surface2">
+          <span className="min-w-[6.5em] text-center font-mono text-ink2" data-testid="slot-pos">
+            {active < 0 ? `${spec.blanks.length} 个空` : `第 ${active + 1} / ${spec.blanks.length} 空`}
+          </span>
+          <button onClick={() => jumpBlank(1)} aria-label="下一个空" className="p-1.5 rounded hover:bg-surface2">
             <ChevronRight size={13} />
+          </button>
+          <button
+            onClick={nextEmpty}
+            disabled={!empties.length}
+            data-testid="next-empty"
+            className="ml-1 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-accent hover:bg-accent-soft disabled:text-ink3 disabled:hover:bg-transparent disabled:cursor-not-allowed"
+          >
+            {empties.length ? `下一个没填的（${empties.length}）` : "都填了"} <ChevronRight size={12} />
           </button>
         </span>
       </div>
@@ -428,7 +456,7 @@ export default function NotebookRunner({ qKey, qid }: { qKey: string; qid: strin
                   <Play size={12} /> {i < prefix ? "重新运行此格" : i > prefix ? "运行到此格" : "运行此格"}
                 </button>
               </div>
-              <ClozeCode spec={spec} cell={i} fills={fills} onFill={onFill} verdicts={last?.grade.verdicts} errorLine={failed ? out?.error?.line0 ?? null : null} readOnly={state.phase === "running"} />
+              <ClozeCode spec={spec} cell={i} fills={fills} touch={touch} onEdit={onEdit} onTap={gotoBlank} onFocusBlank={setActive} verdicts={last?.grade.verdicts} errorLine={failed ? out?.error?.line0 ?? null : null} readOnly={state.phase === "running"} />
               <CellOutput output={out ?? null} running={running} elapsed={tick} stale={!current && !!out} />
             </div>
           );
@@ -496,6 +524,21 @@ export default function NotebookRunner({ qKey, qid }: { qKey: string; qid: strin
               ))}
           </div>
         </div>
+      )}
+
+      {/* 触屏：填写空位的底部输入条 */}
+      {editing !== null && (
+        <BlankSheet
+          spec={spec}
+          id={editing}
+          value={fills[editing] ?? ""}
+          onEdit={onEdit}
+          onClose={() => setEditing(null)}
+          onMove={(delta) => {
+            const next = editing + delta;
+            if (next >= 0 && next < spec.blanks.length) gotoBlank(next);
+          }}
+        />
       )}
     </Card>
   );

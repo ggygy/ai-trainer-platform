@@ -84,7 +84,11 @@ except Exception:
     pass
 
 # 2.1.4 模板写死了 Windows 字体路径 C:/Windows/Fonts/simhei.ttf：系统里没有这个文件时，
-# 把 FontProperties 的字体文件重定向到可用的中文字体（优先环境变量 ATP_CJK_FONT——网页版运行时写进去的；或常见系统字体）
+# 把 FontProperties 的字体文件重定向到可用的中文字体（优先环境变量 ATP_CJK_FONT——网页版运行时写进去的；或常见系统字体）。
+# 做法是包一层原来的 __init__，不能用子类去替换 font_manager.FontProperties：
+# matplotlib 3.10 的 font_manager 模块在运行时按模块里的名字去找这个类（_find_fonts_by_props → FontProperties._from_any），
+# 换成子类之后，别的模块（text、legend）按早先导入的原类造出来的对象就不再被认作「字体属性」，被当成字典去解包，
+# 结果凡是带文字的图（刻度、标题、图例、饼图标签）全部画不出来（2026-12-13 线上 2.1.5 就是这样）。3.11 没有这个问题，所以本机复现不出来。
 try:
     import os
 
@@ -94,17 +98,19 @@ try:
         (p for p in [os.environ.get("ATP_CJK_FONT"), "/System/Library/Fonts/STHeiti Medium.ttc", "/System/Library/Fonts/Hiragino Sans GB.ttc", "C:/Windows/Fonts/simhei.ttf"] if p and os.path.exists(p)),
         None,
     )
-    if _cjk and not getattr(_fm.FontProperties, "_atp_patched", False):
-        _OrigFP = _fm.FontProperties
+    if _cjk and not getattr(_fm.FontProperties.__init__, "_atp_patched", False):
+        _orig_fp_init = _fm.FontProperties.__init__
 
-        class _FP(_OrigFP):
-            def __init__(self, *args, **kwargs):
-                fname = kwargs.get("fname")
-                if fname and not os.path.exists(fname):
-                    kwargs["fname"] = _cjk
-                super().__init__(*args, **kwargs)
+        def _fp_init(self, *args, **kwargs):
+            # fname 是第 7 个位置参数；模板里都是按关键字传的，位置参数也顺手照顾到
+            if len(args) >= 7 and args[6] and not os.path.exists(args[6]):
+                args = (*args[:6], _cjk, *args[7:])
+            fname = kwargs.get("fname")
+            if fname and not os.path.exists(fname):
+                kwargs["fname"] = _cjk
+            _orig_fp_init(self, *args, **kwargs)
 
-        _FP._atp_patched = True
-        _fm.FontProperties = _FP
+        _fp_init._atp_patched = True
+        _fm.FontProperties.__init__ = _fp_init
 except Exception:
     pass

@@ -176,6 +176,9 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
 - **整页不滚动**：`html/body/#root` 都是 100% 高，每个页面在自己的区域里滚动（`h-full overflow-y-auto`）。
   给会滚动的卡片再包一层容器时，容器必须是 flex（`lg:flex`）—— 普通块级 div 不会把行高传给卡片，
   卡片会撑破整页，而功能断言发现不了（两套 E2E 的 `noScroll` 就是防这个）。
+- **滚动容器不能横向溢出**：`overflow-y-auto` 的元素 `overflow-x` 也成了 auto，一段换不了行的长文字会把整列撑宽——手机上多出一条横向滚动条，
+  电脑上盖到右栏上，而文档本身量不出来（内容都在这个容器里）。典型的是带引号的英文列名 `'a'、'b'、…`：引号和顿号之间按断行规则不能换行。
+  flex 子项里的正文要 `min-w-0 break-words`。两套网页版 E2E 的 `noScroll` 会查每个滚动容器（自己就是滚动区的 `overflow-x-auto` / `overflow-auto` 不算）。
 - **响应式断点**：共享页面写手机优先的默认样式，电脑布局一律用 `lg:`（≥1024px）。桌面应用窗口下限是 1180px，
   所以 `lg:` 以下的样式只影响网页版；桌面版表现不变靠 `npm run test:ui` 回归。手机端只在特定尺寸出现的元素
   用 `lg:hidden` / `hidden lg:flex`，Playwright 的 getByRole 会忽略隐藏元素，桌面版选择器不受影响。
@@ -205,10 +208,15 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
     要换前缀（现在是 `slot-sheet` / `slot-context` / `slot-pos`）。空位的 `id` 也是 `blank-<序号>`（导航靠 `getElementById` 聚焦）。
   - 触屏上（`useIsTouch()`）空位是 `<button>`，只用来显示和点按；编辑一律在底部输入条（`BlankSheet`）里，不要去聚焦代码行里的小输入框——
     手机上点不准，聚焦还会让页面放大。电脑上空位是内联输入框，Tab / Shift+Tab / 回车在空位间跳。E2E 里往空位填内容用 `fillBlanks`，两种形态都能走。
+  - 触屏空位的 `<button>` 只有 1.5em 高，里面的行却继承代码行的行距：要 `items-center` + `leading-normal` 让那一行居中，否则字从按钮顶上排起，
+    下沿（和空着时的下划线）被下边框盖住。E2E（手机）会量文字有没有被切。
   - 结论色挂在空位元素上（`border-ok` / `border-warn` / `border-bad` …，E2E 靠它断言）；空位不能嵌在别的 button 里。
   - 代码格不横向滚动：太长的行折行，续行与行号后的代码对齐（`ClozeCode`）。
 - **语法高亮只用 `code-*` 颜色**（`--color-code-keyword / string / comment / def`）：作答器里的蓝 / 绿 / 黄 / 红表示核对结论，不要再拿它们给代码上色。
   分词是容错的手写扫描器（`lib/highlight.ts`），不追求完整语法；新增用到它的地方先在 `scripts/practical/grade-fixtures.ts` 里补几条分词检查。
+- **没运行就不能放行「写法不同」**：`applyRuntime` 的 `outputsOk = null` 意思是「输出无从判断、放行成 ok」，只能在跑完之后（`mergeRun`）传。
+  没跑完全部格就点「检查答案」只能标报错行（有报错时 `applyRuntime(spec, grade, error, false)`，否则原样用静态结论），否则填错的空会变绿、白得分
+  （ok = 写法不同但运行通过，ADR-0021）。两套网页版 E2E 都有一条「静态核对后填错的空是黄色」的断言。
 - **浏览器运行时是单例、内核状态靠「前 prefix 格」追踪**（`NotebookRunner`）：换题不换 Python 线程（已加载的库留着复用），
   所以只有当前题已经就绪时才保留内核状态；`prepare` 真正执行（首次、被停掉后重试、切题回来）一定会重置内核，
   之前的输出要标成过时。`runtime.run(cells, 0, k)` 的 from = 0 才会恢复干净的素材目录并清空变量——中途接续着跑时别传 0。

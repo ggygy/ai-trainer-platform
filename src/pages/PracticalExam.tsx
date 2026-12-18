@@ -320,12 +320,14 @@ export default function PracticalExam({ initial }: { initial?: { groupId: string
             )}
             {official?.background && <QuestionBackground key={qid} text={official.background} />}
             <div className="flex flex-col gap-2">
+              {/* 正文要 min-w-0 + break-words：步骤里可能有一长串带引号的英文列名（'a'、'b'、…），按断行规则中间换不了行，
+                  flex 子项默认又不比内容窄，整列会被它撑宽——手机上出现横向滚动，电脑上盖到右边的列上 */}
               {steps.map((s, i) => (
                 <div key={i} className="flex items-start gap-2.5">
                   <span className="w-[18px] h-[18px] rounded-full bg-surface2 text-ink2 text-[10px] font-semibold flex items-center justify-center shrink-0 mt-0.5">
                     {i + 1}
                   </span>
-                  <span className="text-xs leading-relaxed text-ink2 selectable">{s}</span>
+                  <span className="min-w-0 break-words text-xs leading-relaxed text-ink2 selectable">{s}</span>
                 </div>
               ))}
             </div>

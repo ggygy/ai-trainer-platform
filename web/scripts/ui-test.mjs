@@ -62,6 +62,17 @@ async function run() {
       ch: document.documentElement.clientHeight,
     }));
     assert.ok(m.sw <= m.cw && m.sh <= m.ch, `${label}：整页不应出现滚动（文档 ${m.sw}×${m.sh}，视口 ${m.cw}×${m.ch}）`);
+    // 各区域自己的滚动容器也不该横向溢出：overflow-y 是 auto 时 overflow-x 跟着成了 auto，一段换不了行的长文字会把整列撑宽，
+    // 手机上多出一条横向滚动条——内容都在这个容器里，文档本身量不出来。自己就是滚动区的（overflow-x-auto / overflow-auto，如数据表）不算
+    const wide = await page.evaluate(() =>
+      [...document.querySelectorAll("*")]
+        .filter((el) => {
+          const name = String(el.className?.baseVal ?? el.className);
+          return /(auto|scroll)/.test(getComputedStyle(el).overflowY) && !/\boverflow-(x-)?auto\b|\boverflow-x-scroll\b/.test(name) && el.scrollWidth > el.clientWidth + 1;
+        })
+        .map((el) => `${el.scrollWidth}>${el.clientWidth} ${String(el.className?.baseVal ?? el.className).slice(0, 60)}`),
+    );
+    assert.deepEqual(wide, [], `${label}：滚动容器不应横向溢出`);
   };
   const fontSize = (locator) => locator.evaluate((el) => getComputedStyle(el).fontSize);
   // 一块内容展开之后不该再有框内滚动（应该全部看得见）
@@ -262,6 +273,10 @@ async function run() {
         el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
       });
       assert.equal(await slot.inputValue(), "np.where(a, b)", "粘贴进来的多行代码应并成一行、去掉多余的空白");
+      // 只做了静态比对、没有运行：与参考写法不同的空是黄色待验证，不能标成通过、也不得分（ok 只表示「写法不同但运行通过」）
+      await page.getByRole("button", { name: "检查答案" }).click();
+      await page.waitForFunction(() => /border-warn/.test(document.getElementById("blank-21")?.className ?? ""), null, { timeout: 5000 });
+      assert.match(await page.getByTestId("check-summary").innerText(), /写法不同/, "核对摘要应写明还有待运行验证的空");
       // 「下一个没填的」：落在当前空位之后第一个还空着的空，后面没有了就绕回第一个（空白或只有下划线都算没填）
       const emptiesNow = () =>
         page.evaluate(() =>
@@ -290,6 +305,11 @@ async function run() {
       for (let i = 0; i < fills.length; i++) await page.getByTestId(`fill-${i + 1}`).fill(fills[i]);
       await page.getByRole("button", { name: "对照检查" }).click();
       await see("约 4.5 / 5 分");
+
+      // 2.1.1 第 5 步是一长串带引号的英文列名（'a'、'b'、…），按断行规则中间换不了行：曾把左栏撑宽、盖到右栏上
+      await sel.selectOption("2.1-0");
+      await see("2.1.1");
+      await noScroll("2.1.1 题目要求");
 
       // 数据集 + 上/下一题。数据集是按需加载的分包：下载失败时要给出提示、能重试（先拦一次，再放开）
       const datasetReq = /\/src\/data\/datasets\/3\.1\.3\.json/;
@@ -516,7 +536,24 @@ async function run() {
       await sheet.getByRole("button", { name: "完成", exact: true }).tap();
       await sheet.waitFor({ state: "hidden" });
       assert.equal(await page.getByTestId("blank-0").innerText(), "pd.read_csv()", "填完点「完成」后空位应显示填写内容");
+      // 空位里的字要完整：按钮只有 1.5em 高，里面那一行要是按代码行的行距从按钮顶上排起，字的下沿会落到下边框底下被盖住
+      const clipped = await page.evaluate(() =>
+        [...document.querySelectorAll("button[data-testid^='blank-']")]
+          .filter((b) => b.textContent.trim() && !/^_+$/.test(b.textContent.trim()))
+          .filter((b) => {
+            const inner = b.firstElementChild.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(b.firstElementChild);
+            return range.getBoundingClientRect().bottom - Math.max(inner.bottom, b.getBoundingClientRect().bottom - 2) > 0.05;
+          })
+          .map((b) => b.dataset.testid),
+      );
+      assert.deepEqual(clipped, [], "空位里的字不应被下边框切掉");
       await see("已填 1 / 22 空");
+      // 只做了静态比对、没有运行：与参考写法不同的空是黄色待验证，不能标成通过、也不得分（ok 只表示「写法不同但运行通过」）
+      await page.getByRole("button", { name: "检查答案" }).click();
+      await page.waitForFunction(() => /border-warn/.test(document.getElementById("blank-0")?.className ?? ""), null, { timeout: 5000 });
+      await see("得分 0 / 22 分");
       await page.getByRole("button", { name: "运行验证" }).waitFor();
       assert.equal(await page.getByTestId("runtime-loading").count(), 0, "手机上不应自动下载运行环境");
       await page.getByRole("button", { name: "从头运行" }).click();
@@ -535,6 +572,10 @@ async function run() {
       await noScroll("资源地址设置");
       await page.getByTestId("asset-settings").getByRole("button", { name: "关闭" }).click();
       await page.getByTestId("asset-settings").waitFor({ state: "hidden", timeout: 5000 });
+      // 2.1.1 第 5 步是一长串带引号的英文列名（'a'、'b'、…），按断行规则中间换不了行：曾把整列撑宽，手机上多出一条横向滚动条
+      await sel.selectOption("2.1-0");
+      await see("2.1.1");
+      await noScroll("2.1.1 题目要求");
       await nav(TAB.practical);
       await see("总进度 1/40 题");
       await noScroll("实操训练");

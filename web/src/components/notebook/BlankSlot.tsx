@@ -73,8 +73,10 @@ export default function BlankSlot({ blank, value, total, unit, verdict, touch, r
         title={unit}
         style={style}
         // inline-flex：按钮自己 overflow hidden 的话基线会落到下边框上，里面的字比同一行的代码高出一截；
-        // 按 inline-flex 排，基线取里面那个 span 的文字基线。截断（太长时打省略号）交给里面那层
-        className={`inline-flex max-w-full h-[1.5em] px-1.5 rounded-md align-baseline text-left border-0 border-b-2 ${look}${
+        // 按 inline-flex 排，基线取里面那个 span 的文字基线。截断（太长时打省略号）交给里面那层。
+        // items-center + leading-normal：按钮里的行距继承代码行的 2.2 倍，而按钮只有 1.5em 高——不居中的话
+        // 那一行从按钮顶上排起，基线落到下边框底下，字的下沿（和空着时的下划线）被边框盖住
+        className={`inline-flex items-center max-w-full h-[1.5em] px-1.5 rounded-md align-baseline leading-normal text-left border-0 border-b-2 ${look}${
           filled ? "" : " border-dashed text-ink3/70"
         }`}
       >

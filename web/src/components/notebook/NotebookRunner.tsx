@@ -150,7 +150,9 @@ export default function NotebookRunner({ qKey, qid }: { qKey: string; qid: strin
     const grade = gradeFills(spec, [...nowFills], refs);
     // 只有一格的题，最后一格报错时也算「跑到了头」：报错要优先于「运行」说
     const complete = nowPrefix === spec.cells.length;
-    const result = complete ? mergeRun(spec, grade, expectedOf(qid), toRunOutput(current, nowFiles), error) : { grade: applyRuntime(spec, grade, error, null), run: NOT_RUN };
+    // 没跑完全部格：只把报错行上「写法不同」的空标成报错，其余保持待验证（黄）。不能给 applyRuntime 传 outputsOk = null——
+    // 那会把这些空全部放行成 ok，而 ok 的含义是「写法不同但运行通过」（ADR-0021），没运行不能算通过、也不能得分
+    const result = complete ? mergeRun(spec, grade, expectedOf(qid), toRunOutput(current, nowFiles), error) : { grade: error ? applyRuntime(spec, grade, error, false) : grade, run: NOT_RUN };
     const at = new Date();
     setPracticeCheck(qKey, {
       code: {

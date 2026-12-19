@@ -2,10 +2,15 @@
 // key 家族与错题本/试卷一致：刷题/练习 j|s|m+题库id，官方卷 oj|os|om+卷内序号。
 // 错题本只落 key + 前 40 字摘要，答题回顾与错题详情都靠这里现场还原，存储结构不必扩。
 import theory from "../data/theory.json";
+import quizLessonsRaw from "../data/quizLessons.json";
 import { LESSONS, QUESTION_TAGS } from "../data/content";
 import { officialPaper, refAnswer, type Conf } from "./answers";
 import type { Store } from "./api";
 import { norm } from "./text";
+
+const quizLinks = quizLessonsRaw as unknown as {
+  entries: Record<QType, Record<string, { code: string; excerpt: string }>>;
+};
 
 export type QType = "judge" | "single" | "multi";
 export const TYPE_LABEL: Record<QType, string> = { judge: "判断", single: "单选", multi: "多选" };
@@ -61,6 +66,20 @@ export function chapterOf(type: QType, bankId: number): { code: string; title: s
   const code = QUESTION_TAGS[type][String(bankId)];
   const lesson = code ? LESSONS[code] : undefined;
   return lesson ? { code, title: lesson.title } : undefined;
+}
+
+/** 反查题目在讲义【易考点】中的逐题出处解析（若有） */
+export function questionExcerpt(
+  q: Pick<ResolvedQ, "type" | "id" | "official" | "stem">,
+): { code: string; excerpt: string } | undefined {
+  const bankId = q.official ? bankIdByStem(q.type, q.stem) : q.id;
+  if (bankId === undefined) return undefined;
+  return quizLinks.entries[q.type][String(bankId)];
+}
+
+/** 读取所属章节的核心考试要点，供无逐题出处句时作为补充解析 */
+export function chapterKeyPoints(code: string): string[] {
+  return LESSONS[code]?.keyPoints ?? [];
 }
 
 // 官方卷是 900 题库的子集但没存对应 id，按归一化题干反查以便给官方卷题挂章节考点。

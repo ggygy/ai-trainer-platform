@@ -415,9 +415,11 @@ async function launchBrowser() {
     await see("不是有效的 JSON 文件");
     const before = (await store()).wrongBook?.length ?? 0;
     assert.ok(before > 0, "前置错题应非空");
-    // 重练全部错题 → 自动开错题卷
+    // 重练全部错题 → 自动开错题卷（无倒计时 + 默认「即刻出答案」）
     await page.getByRole("button", { name: /重练全部错题/ }).click();
     await see("错题重练");
+    assert.equal(await page.locator(".font-mono.font-bold.text-bad").count(), 0, "错题重练不应显示倒计时");
+    assert.equal(await page.getByTestId("instant-feedback-toggle").getAttribute("aria-pressed"), "true", "错题重练应默认开启即刻出答案");
     // 答对第一题（数据侧查答案：错题 key j/s/m+id → aiAnswers，oj/os/om+序号 → 官方卷）→ 交卷后该题应移出错题本
     const wb0 = (await store()).wrongBook[0];
     const mo = wb0.id.match(/^(o?)([jsm])(\d+)$/);
@@ -441,6 +443,18 @@ async function launchBrowser() {
           .first()
           .click();
       }
+      if (qType === "multi") await page.getByRole("button", { name: "确认答案" }).click();
+    }
+    const fb = page.getByTestId("wrong-feedback");
+    await fb.waitFor({ state: "visible", timeout: 4000 });
+    const fbText = await fb.innerText();
+    assert.ok(fbText.includes("回答正确") && fbText.includes("正确答案"), `即刻解析框应展示回答正确与正确答案，实际：${fbText}`);
+    const lessonBtn = fb.getByRole("button", { name: "去看讲义" });
+    if ((await lessonBtn.count()) > 0) {
+      await lessonBtn.click();
+      await see("返回模拟考试");
+      await page.getByRole("button", { name: "返回模拟考试" }).click();
+      await fb.waitFor({ state: "visible", timeout: 4000 });
     }
     await page.getByRole("button", { name: "交卷" }).click();
     await see("考试结束");

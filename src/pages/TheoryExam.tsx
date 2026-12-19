@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Timer, Flag, RotateCw, FileSpreadsheet, BadgeCheck, Sparkles, X } from "lucide-react";
-import { Badge, Btn, Card, Chip, OptionRow } from "../components/exam-ui";
+import { Timer, Flag, RotateCw, FileSpreadsheet, BadgeCheck, Sparkles, X, CircleCheck, CircleX } from "lucide-react";
+import { Badge, Btn, Card, Chip, Ghost, OptionRow } from "../components/exam-ui";
 import ExamReview, { type ReviewItem } from "../components/ExamReview";
+import WrongFeedback from "../components/WrongFeedback";
 import theory from "../data/theory.json";
 import { aiStats, officialPaper, refAnswer } from "../lib/answers";
 import type { ExamMode } from "../lib/api";
@@ -102,9 +103,12 @@ export default function TheoryExam({
   const markedList = useExamSession((s) => s.marked);
   const cur = useExamSession((s) => s.cur);
   const seconds = useExamSession((s) => s.seconds);
+  const elapsedMin = useExamSession((s) => s.elapsedMin);
   const finished = useExamSession((s) => s.finished);
   const reviewFilter = useExamSession((s) => s.reviewFilter);
   const autoNext = useExamSession((s) => s.autoNext);
+  const wrongInstant = useExamSession((s) => s.wrongInstant);
+  const revealedKeys = useExamSession((s) => s.revealedKeys);
   const startSession = useExamSession((s) => s.startSession);
   const pickAnswer = useExamSession((s) => s.pickAnswer);
   const toggleMark = useExamSession((s) => s.toggleMark);
@@ -113,9 +117,17 @@ export default function TheoryExam({
   const clearSession = useExamSession((s) => s.clearSession);
   const setReviewFilter = useExamSession((s) => s.setReviewFilter);
   const setAutoNext = useExamSession((s) => s.setAutoNext);
+  const setWrongInstant = useExamSession((s) => s.setWrongInstant);
+  const revealKey = useExamSession((s) => s.revealKey);
+  const store = useStore();
   const marked = useMemo(() => new Set(markedList), [markedList]);
   const [sheetOpen, setSheetOpen] = useState(false); // 手机端答题卡抽屉（桌面端答题卡常驻右栏）
   const autoNextTimer = useRef<number | null>(null);
+  const activeQ = paper && !finished ? paper[cur] : null;
+  const resolvedActiveQ = useMemo(
+    () => (activeQ ? resolveQuestion(store, activeQ.key) : null),
+    [store, activeQ?.key],
+  );
 
   const clearAutoNext = () => {
     if (autoNextTimer.current !== null) {
@@ -155,7 +167,8 @@ export default function TheoryExam({
         s: cnt("single"),
         m: cnt("multi"),
         mode: "wrong",
-        durationSec: Math.max(Math.round((r.paper.length * 90 * 60) / 190), 5 * 60),
+        durationSec: 0,
+        untimed: true,
       },
       officialKey: r.key,
       paper: r.paper,
@@ -180,7 +193,7 @@ export default function TheoryExam({
       <ResultScreen
         paper={paper}
         answers={answers}
-        elapsedMin={Math.max(0, Math.round((config.durationSec - seconds) / 60))}
+        elapsedMin={elapsedMin}
         officialKey={config.mode !== "normal" ? officialKey : null}
         mode={config.mode}
         again={() => {
@@ -202,10 +215,25 @@ export default function TheoryExam({
 
   const q = paper[cur];
   const answered = Object.keys(answers).filter((k) => answers[k]?.length).length;
+  const isWrongMode = config.mode === "wrong";
+  const isWrongInstant = isWrongMode && wrongInstant;
+  const curPicked = answers[q.key] ?? [];
+  const curRight = officialKey?.[q.key] ?? resolvedActiveQ?.answer ?? null;
+  const isRevealed =
+    isWrongInstant &&
+    (q.type === "multi"
+      ? revealedKeys.includes(q.key)
+      : curPicked.length > 0 || revealedKeys.includes(q.key));
+  const curOk = isCorrect(curRight, curPicked);
+  const showTimer = !isWrongMode && !config.untimed;
 
   const pick = (letter: string) => {
     pickAnswer(q.key, q.type, letter);
     clearAutoNext();
+    if (isWrongInstant) {
+      if (q.type !== "multi") revealKey(q.key);
+      return;
+    }
     if (autoNext && q.type !== "multi" && cur < paper.length - 1) {
       const fromIdx = cur;
       autoNextTimer.current = window.setTimeout(() => {
@@ -246,10 +274,12 @@ export default function TheoryExam({
           </span>
         </div>
         <div className="flex items-center gap-2.5">
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-bad-soft">
-            <Timer size={15} className="text-bad" />
-            <span className="font-mono text-sm font-bold text-bad tracking-wider">{fmt(seconds)}</span>
-          </div>
+          {showTimer && (
+            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-bad-soft">
+              <Timer size={15} className="text-bad" />
+              <span className="font-mono text-sm font-bold text-bad tracking-wider">{fmt(seconds)}</span>
+            </div>
+          )}
           <Btn onClick={abandon}>放弃</Btn>
           <span className="hidden lg:inline-flex">
             <Btn primary onClick={finish}>
@@ -260,32 +290,52 @@ export default function TheoryExam({
       </div>
 
       <div className="flex flex-col lg:flex-row gap-3 lg:gap-4 flex-1 min-h-0">
-        {/* 手机端题目卡片自己滚动，底部操作栏始终可见 */}
-        <Card className="flex-1 min-w-0 flex flex-col !p-4 lg:!p-6 overflow-y-auto lg:overflow-visible">
-          <div className="flex items-center justify-between">
+        {/* 题目卡片内部滚动，避免解析反馈展开时撑破整页 */}
+        <Card className="flex-1 min-w-0 flex flex-col !p-4 lg:!p-6 overflow-y-auto">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2.5">
               <Chip active>{q.type === "single" ? "单选" : q.type === "multi" ? "多选" : "判断"}</Chip>
               <span className="text-[13px] font-medium text-ink2">
                 第 {cur + 1} / {paper.length} 题
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                data-testid="auto-next-toggle"
-                aria-pressed={autoNext}
-                onClick={() => {
-                  if (autoNext) clearAutoNext();
-                  setAutoNext(!autoNext);
-                }}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                  autoNext ? "bg-accent-soft text-accent-deep" : "bg-surface2 text-ink3 hover:text-ink2"
-                }`}
-                title="开启后，单选和判断题点选选项将自动跳转下一题"
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${autoNext ? "bg-accent" : "bg-ink3"}`} />
-                自动切题
-              </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              {isWrongMode && (
+                <button
+                  type="button"
+                  data-testid="instant-feedback-toggle"
+                  aria-pressed={wrongInstant}
+                  onClick={() => {
+                    clearAutoNext();
+                    setWrongInstant(!wrongInstant);
+                  }}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    wrongInstant ? "bg-accent-soft text-accent-deep" : "bg-surface2 text-ink3 hover:text-ink2"
+                  }`}
+                  title="开启后，作答或点击「直接看答案」会立刻显示答案、解析与「去看讲义」入口"
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${wrongInstant ? "bg-accent" : "bg-ink3"}`} />
+                  即刻出答案
+                </button>
+              )}
+              {!isWrongInstant && (
+                <button
+                  type="button"
+                  data-testid="auto-next-toggle"
+                  aria-pressed={autoNext}
+                  onClick={() => {
+                    if (autoNext) clearAutoNext();
+                    setAutoNext(!autoNext);
+                  }}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    autoNext ? "bg-accent-soft text-accent-deep" : "bg-surface2 text-ink3 hover:text-ink2"
+                  }`}
+                  title="开启后，单选和判断题点选选项将自动跳转下一题"
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${autoNext ? "bg-accent" : "bg-ink3"}`} />
+                  自动切题
+                </button>
+              )}
               <button
                 onClick={() => toggleMark(q.key)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${
@@ -304,22 +354,71 @@ export default function TheoryExam({
           <div className="flex flex-col gap-2.5 mt-4">
             {q.type === "judge" ? (
               <>
-                {["√", "×"].map((v) => (
-                  <JudgeRow key={v} label={v === "√" ? "正确 √" : "错误 ×"} selected={answers[q.key]?.[0] === v} onClick={() => pick(v)} />
-                ))}
+                {["√", "×"].map((v) => {
+                  const selected = curPicked[0] === v;
+                  const state =
+                    isRevealed && curRight
+                      ? curRight === v
+                        ? "right"
+                        : selected
+                          ? "wrong"
+                          : undefined
+                      : undefined;
+                  return (
+                    <JudgeRow
+                      key={v}
+                      label={v === "√" ? "正确 √" : "错误 ×"}
+                      selected={selected}
+                      state={state}
+                      onClick={() => pick(v)}
+                    />
+                  );
+                })}
               </>
             ) : (
-              q.options.map(([letter, text]) => (
-                <OptionRow
-                  key={letter}
-                  letter={letter}
-                  text={text}
-                  selected={answers[q.key]?.includes(letter)}
-                  onClick={() => pick(letter)}
-                />
-              ))
+              q.options.map(([letter, text]) => {
+                const selected = curPicked.includes(letter);
+                const state =
+                  isRevealed && curRight
+                    ? curRight.includes(letter)
+                      ? "right"
+                      : selected
+                        ? "wrong"
+                        : undefined
+                    : undefined;
+                return (
+                  <OptionRow
+                    key={letter}
+                    letter={letter}
+                    text={text}
+                    selected={selected}
+                    state={state}
+                    onClick={() => pick(letter)}
+                  />
+                );
+              })
             )}
           </div>
+
+          {isWrongInstant && !isRevealed && (
+            <div className="flex items-center gap-3 mt-3">
+              {q.type === "multi" && (
+                <Btn primary onClick={() => revealKey(q.key)} disabled={curPicked.length === 0}>
+                  确认答案
+                </Btn>
+              )}
+              <Ghost onClick={() => revealKey(q.key)}>直接看答案</Ghost>
+            </div>
+          )}
+
+          {isWrongInstant && isRevealed && resolvedActiveQ && (
+            <WrongFeedback
+              q={{ ...resolvedActiveQ, answer: curRight }}
+              picked={curPicked}
+              ok={curOk}
+              onOpenLesson={onOpenLesson}
+            />
+          )}
 
           <div className="flex-1" />
           <div className="hidden lg:flex items-center justify-between pt-3">
@@ -419,22 +518,52 @@ export default function TheoryExam({
   );
 }
 
-function JudgeRow({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
+function JudgeRow({
+  label,
+  selected,
+  onClick,
+  state,
+}: {
+  label: string;
+  selected: boolean;
+  onClick: () => void;
+  state?: "right" | "wrong";
+}) {
+  const rowCls =
+    state === "right"
+      ? "bg-ok-soft border-ok"
+      : state === "wrong"
+        ? "bg-bad-soft border-bad"
+        : selected
+          ? "bg-accent-soft border-accent"
+          : "bg-surface border-line hover:border-ink3";
+  const badgeCls =
+    state === "right"
+      ? "bg-ok text-white"
+      : state === "wrong"
+        ? "bg-bad text-white"
+        : selected
+          ? "bg-accent text-white"
+          : "bg-surface2 text-ink2";
+  const textCls =
+    state === "right"
+      ? "text-ink1 font-medium"
+      : state === "wrong"
+        ? "text-ink1"
+        : selected
+          ? "text-accent-deep font-medium"
+          : "text-ink1";
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-3 px-4 py-3 rounded-[10px] border text-left transition-colors ${
-        selected ? "bg-accent-soft border-accent" : "bg-surface border-line hover:border-ink3"
-      }`}
+      className={`flex items-center gap-3 px-4 py-3 rounded-[10px] border text-left transition-colors ${rowCls}`}
     >
-      <span
-        className={`w-[26px] h-[26px] rounded-full flex items-center justify-center text-xs ${
-          selected ? "bg-accent text-white" : "bg-surface2 text-ink2"
-        }`}
-      >
-        {selected ? "✓" : "?"}
+      <span className={`w-[26px] h-[26px] rounded-full flex items-center justify-center text-xs ${badgeCls}`}>
+        {state === "right" ? "✓" : state === "wrong" ? "×" : selected ? "✓" : "?"}
       </span>
-      <span className={`text-sm ${selected ? "text-accent-deep font-medium" : "text-ink1"}`}>{label}</span>
+      <span className={`text-sm ${textCls}`}>{label}</span>
+      {state === "right" && <CircleCheck size={15} className="ml-auto text-ok shrink-0" />}
+      {state === "wrong" && <CircleX size={15} className="ml-auto text-bad shrink-0" />}
     </button>
   );
 }

@@ -17,6 +17,7 @@ export type ExamConfig = {
   m: number;
   mode: ExamMode;
   durationSec: number;
+  untimed?: boolean;
 };
 
 export type ReviewFilter = "all" | "wrong" | "blank" | "marked";
@@ -35,12 +36,16 @@ type ExamSessionState = {
   answers: Record<string, string[]>;
   marked: string[];
   cur: number;
+  startedAt: number | null;
   deadline: number | null;
   seconds: number;
+  elapsedMin: number;
   finished: boolean;
   saved: boolean;
   reviewFilter: ReviewFilter;
   autoNext: boolean;
+  wrongInstant: boolean;
+  revealedKeys: string[];
 } & ReportViewState;
 
 type ExamSessionActions = {
@@ -53,6 +58,8 @@ type ExamSessionActions = {
   clearSession: () => void;
   setReviewFilter: (f: ReviewFilter) => void;
   setAutoNext: (v: boolean) => void;
+  setWrongInstant: (v: boolean) => void;
+  revealKey: (qKey: string) => void;
   setReportState: (patch: Partial<ReportViewState>) => void;
 };
 
@@ -74,7 +81,8 @@ function tick() {
   const remain = Math.max(0, Math.ceil((s.deadline - Date.now()) / 1000));
   if (remain <= 0) {
     stopTimer();
-    useExamSession.setState({ seconds: 0, finished: true });
+    const elapsedMin = s.config ? Math.max(0, Math.round(s.config.durationSec / 60)) : 0;
+    useExamSession.setState({ seconds: 0, elapsedMin, finished: true });
     return;
   }
   if (remain !== s.seconds) {
@@ -94,23 +102,29 @@ const INITIAL_EXAM = {
   answers: {} as Record<string, string[]>,
   marked: [] as string[],
   cur: 0,
+  startedAt: null as number | null,
   deadline: null as number | null,
   seconds: 90 * 60,
+  elapsedMin: 0,
   finished: false,
   saved: false,
   reviewFilter: "all" as ReviewFilter,
+  revealedKeys: [] as string[],
 };
 
 export const useExamSession = create<ExamSessionState & ExamSessionActions>()((set) => ({
   ...INITIAL_EXAM,
   autoNext: true,
+  wrongInstant: true,
   reportOpenWrong: null,
   reportReviewIdx: null,
   reportExpandAll: false,
   reportShowAllExams: false,
 
   startSession: ({ config, officialKey, paper }) => {
-    const deadline = Date.now() + config.durationSec * 1000;
+    const now = Date.now();
+    const untimed = !!config.untimed;
+    const deadline = untimed ? null : now + config.durationSec * 1000;
     set({
       config,
       officialKey,
@@ -118,13 +132,17 @@ export const useExamSession = create<ExamSessionState & ExamSessionActions>()((s
       answers: {},
       marked: [],
       cur: 0,
+      startedAt: now,
       deadline,
-      seconds: config.durationSec,
+      seconds: untimed ? 0 : config.durationSec,
+      elapsedMin: 0,
       finished: false,
       saved: false,
       reviewFilter: "all",
+      revealedKeys: [],
     });
-    startTimer();
+    if (untimed) stopTimer();
+    else startTimer();
   },
 
   pickAnswer: (qKey, qType, letter) =>
@@ -150,8 +168,17 @@ export const useExamSession = create<ExamSessionState & ExamSessionActions>()((s
   finishSession: () => {
     stopTimer();
     set((s) => {
-      const remain = s.deadline !== null ? Math.max(0, Math.ceil((s.deadline - Date.now()) / 1000)) : s.seconds;
-      return { seconds: remain, finished: true };
+      const now = Date.now();
+      const untimed = !!s.config?.untimed;
+      const remain = !untimed && s.deadline !== null ? Math.max(0, Math.ceil((s.deadline - now) / 1000)) : s.seconds;
+      const elapsedMin = untimed
+        ? s.startedAt !== null
+          ? Math.max(0, Math.round((now - s.startedAt) / 60000))
+          : 0
+        : s.config
+          ? Math.max(0, Math.round((s.config.durationSec - remain) / 60))
+          : 0;
+      return { seconds: remain, elapsedMin, finished: true };
     });
   },
 
@@ -165,6 +192,11 @@ export const useExamSession = create<ExamSessionState & ExamSessionActions>()((s
   setReviewFilter: (reviewFilter) => set({ reviewFilter }),
 
   setAutoNext: (autoNext) => set({ autoNext }),
+
+  setWrongInstant: (wrongInstant) => set({ wrongInstant }),
+
+  revealKey: (qKey) =>
+    set((s) => (s.revealedKeys.includes(qKey) ? s : { revealedKeys: [...s.revealedKeys, qKey] })),
 
   setReportState: (patch) => set(patch),
 }));

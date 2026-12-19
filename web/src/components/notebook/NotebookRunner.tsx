@@ -1,7 +1,7 @@
 // 代码题作答器（网页版）：在浏览器里填空、运行、看输出与结果文件、核对、导出。
 // 模板原文只读，下划线处是空位：电脑上是代码行里的内联输入框，触屏上点一下从底部输入条里填。「从头运行」在 Python 线程里按顺序执行各格（同一个内核，状态延续）。
 // 核对结果写进 store 的 practice[qKey].check.code（source = "runner"），逐空明细由下方的「导入核对」卡展示。
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Play, RotateCcw, Square, TriangleAlert, X } from "lucide-react";
 import { Badge, Btn, Card, CardHead, Ghost, Progress } from "@app/components/ui";
 import { mergeRun } from "@app/lib/notebook/check";
@@ -24,7 +24,9 @@ import ClozeCode from "./ClozeCode";
 const AUTO_MAX = 100 * 1048576;
 
 export default function NotebookRunner({ qKey, qid }: { qKey: string; qid: string }) {
-  const got = codeSpec(qid);
+  // 按题号记住：codeSpec 每次调用都返回新对象，直接用在渲染里的话 refreshEstimate 每次渲染都是新的，
+  // 它的副作用就每次渲染后重跑——查一遍缓存、setEstimate(新对象)、再渲染，页面静止时也空转掉大半个核心
+  const got = useMemo(() => codeSpec(qid), [qid]);
   const state = useRuntime();
   const mobile = useIsMobile();
   /** 触屏：空位只用来显示和点按，编辑在底部输入条里 */

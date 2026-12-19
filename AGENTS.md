@@ -161,6 +161,10 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
 ## 约定与坑
 
 - **React.StrictMode 下 effect 会跑两遍**：任何写状态 / 发请求的 mount-effect 必须加 ref 守卫（见 TheoryExam ResultScreen）；zustand 不解决双跑，守卫仍必需。
+- **钩子的依赖里不能放「每次渲染都是新对象」的值**：`codeSpec(qid)` 每次调用都返回新的外层对象（`spec` 本身有缓存）。作答器里直接写
+  `const got = codeSpec(qid)` 时，依赖它的 `refreshEstimate` 每次渲染都是新的，它的副作用每次渲染后重跑（查缓存 → `setEstimate(新对象)` →
+  再渲染），打开代码题就空转掉大半个核心，页面上却看不出任何异常（2026-12-19 用户反馈手机上 CPU 异常才发现）。作答器里用
+  `useMemo(() => codeSpec(qid), [qid])`；两套网页版 E2E 的 `quiet` 会量页面静止时主线程忙了多久（代码题页面）。
 - **状态读写只走 `lib/store.ts`**：组件用 `useStore()` 订阅、`useStore.getState().action()` 写入，禁止直接读写 localStorage；E2E 读 localStorage 时注意 persist 信封（`parsed.state ?? parsed`）。
 - **不要嵌套 button**（Btn 里再套 button 会触发 React DOM 告警），卡片可点击区域用 div + onClick。
 - **TS 严格模式 + noUnusedLocals**：未使用的 import 会直接构建失败；theory.json 需要 `as unknown as` 类型断言（JSON 推导出 string[][]）。

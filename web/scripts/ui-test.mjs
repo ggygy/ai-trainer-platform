@@ -74,6 +74,18 @@ async function run() {
     );
     assert.deepEqual(wide, [], `${label}：滚动容器不应横向溢出`);
   };
+  // 页面静止时不该一直重渲染：量一小段时间内主线程忙了多久。曾经作答器每渲染一次就去查一遍缓存、又触发渲染，
+  // 打开代码题后空转掉大半个核心——页面上看不出任何异常，只有手机发烫、耗电
+  const quiet = async (label, ms = 1500) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Performance.enable");
+    const busy = async () => (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "TaskDuration")?.value ?? 0;
+    const before = await busy();
+    await page.waitForTimeout(ms);
+    const task = (await busy()) - before;
+    await cdp.detach().catch(() => {});
+    assert.ok(task < 0.4, `${label}：页面静止时不该持续重渲染（${ms} 毫秒内主线程忙了 ${Math.round(task * 1000)} 毫秒）`);
+  };
   const fontSize = (locator) => locator.evaluate((el) => getComputedStyle(el).fontSize);
   // 一块内容展开之后不该再有框内滚动（应该全部看得见）
   const noInnerScroll = (locator, label) =>
@@ -259,6 +271,7 @@ async function run() {
       await page.keyboard.press("Escape");
       await page.getByTestId("asset-settings").waitFor({ state: "hidden", timeout: 5000 });
       await noScroll("代码题");
+      await quiet("代码题");
       // 空位输入的辅助：括号自动配对（光标落在中间）、粘贴的多行并成一行、一键跳到没填的空
       const slot = page.getByTestId("blank-21");
       await page.getByTestId("blank-20").fill("");
@@ -566,6 +579,7 @@ async function run() {
       await see("得分 22 / 22 分");
       await see("来源：网页版逐空比对");
       await noScroll("代码作答器");
+      await quiet("代码作答器");
       // 顶栏的设置入口
       await page.getByRole("banner").getByRole("button", { name: "运行资源地址" }).click();
       await page.getByTestId("asset-settings").waitFor();

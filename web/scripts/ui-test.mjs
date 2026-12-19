@@ -476,14 +476,15 @@ async function run() {
       await see("第 5 / 45 题");
       await page.getByText("已答 0/45").waitFor({ state: "hidden", timeout: 4000 }); // 跳题后抽屉收起
       await page.getByRole("button", { name: "正确 √" }).click();
+      await see("第 6 / 45 题", 3000); // 判断题选完自动切换下一题
       await page.getByRole("button", { name: "答题卡", exact: true }).click();
       await see("已答 1/45");
       await page.getByRole("button", { name: "关闭答题卡" }).click();
       await page.getByText("已答 1/45").waitFor({ state: "hidden", timeout: 4000 });
-      await page.getByRole("button", { name: "下一题" }).click();
-      await see("第 6 / 45 题");
       await page.getByRole("button", { name: "上一题" }).click();
       await see("第 5 / 45 题");
+      await page.getByRole("button", { name: "下一题" }).click();
+      await see("第 6 / 45 题");
       await page.getByRole("button", { name: "交卷" }).click();
       await see("考试结束");
       await see("综合得分");

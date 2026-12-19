@@ -5,6 +5,7 @@ import ExamReview, { ReviewQuestion, type ReviewItem } from "../components/ExamR
 import { QUESTION_GROUPS } from "../data/content";
 import type { ExamMode, Store } from "../lib/api";
 import { buildBackup, mergeBackup, mergeSummary, parseBackup } from "../lib/backup";
+import { useExamSession } from "../lib/examSession";
 import { isCorrect, resolveQuestion } from "../lib/questions";
 import { useStore } from "../lib/store";
 
@@ -21,10 +22,17 @@ export default function Report({
   onOpenLesson?: (code: string) => void;
 }) {
   const store = useStore();
-  const [expandAll, setExpandAll] = useState(false);
-  const [openWrong, setOpenWrong] = useState<string | null>(null); // 展开中的错题 key
-  const [showAllExams, setShowAllExams] = useState(false);
-  const [reviewIdx, setReviewIdx] = useState<number | null>(null); // 回看中的历史场次（history 下标）
+  const expandAll = useExamSession((s) => s.reportExpandAll);
+  const openWrong = useExamSession((s) => s.reportOpenWrong);
+  const showAllExams = useExamSession((s) => s.reportShowAllExams);
+  const reviewIdx = useExamSession((s) => s.reportReviewIdx);
+  const setReportState = useExamSession((s) => s.setReportState);
+  const setExpandAll = (v: boolean | ((prev: boolean) => boolean)) =>
+    setReportState({ reportExpandAll: typeof v === "function" ? v(useExamSession.getState().reportExpandAll) : v });
+  const setOpenWrong = (v: string | null) => setReportState({ reportOpenWrong: v });
+  const setShowAllExams = (v: boolean | ((prev: boolean) => boolean)) =>
+    setReportState({ reportShowAllExams: typeof v === "function" ? v(useExamSession.getState().reportShowAllExams) : v });
+  const setReviewIdx = (v: number | null) => setReportState({ reportReviewIdx: v });
   // 导入学习数据：选完文件先给出「会合并进来什么」，确认后才写入
   const importRef = useRef<HTMLInputElement>(null);
   const [pendingImport, setPendingImport] = useState<{ patch: Partial<Store>; summary: string } | null>(null);
@@ -268,13 +276,7 @@ export default function Report({
         <ReviewModal
           idx={reviewIdx}
           onClose={() => setReviewIdx(null)}
-          onOpenLesson={
-            onOpenLesson &&
-            ((code) => {
-              setReviewIdx(null);
-              onOpenLesson(code);
-            })
-          }
+          onOpenLesson={onOpenLesson}
         />
       )}
     </div>

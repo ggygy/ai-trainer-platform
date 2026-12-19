@@ -27,6 +27,7 @@ const TITLES: Record<WebPage, string> = {
 
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute(location.search));
+  const [lessonReturn, setLessonReturn] = useState<{ page: WebPage; label: string } | null>(null);
 
   useEffect(() => {
     const onPop = () => setRoute(parseRoute(location.search));
@@ -62,10 +63,23 @@ export default function App() {
   const go = (page: PageId) => {
     const target: WebPage = page === "env" ? "guide" : page;
     if (route.page === target) return;
+    setLessonReturn(null);
     move({ page: target }, "push");
   };
-  // 答题回顾 / 错题本「去看讲义」→ 理论学习直接落到该章
-  const openLesson = (chapter: string) => move({ page: "learn", chapter }, "push");
+  // 答题回顾 / 错题本「去看讲义」→ 理论学习直接落到该章，并记录返回来源
+  const openLesson = (chapter: string, from?: WebPage) => {
+    const src = from ?? route.page;
+    if (src === "exam") setLessonReturn({ page: "exam", label: "返回模拟考试" });
+    else if (src === "report") setLessonReturn({ page: "report", label: "返回成绩错题" });
+    else setLessonReturn(null);
+    move({ page: "learn", chapter }, "push");
+  };
+  const returnFromLesson = () => {
+    if (!lessonReturn) return;
+    const target = lessonReturn.page;
+    setLessonReturn(null);
+    move({ page: target }, "push");
+  };
   const openPractical = (group: string, idx: number) => move({ page: "practical-exam", group, idx }, "push");
 
   return (
@@ -76,12 +90,22 @@ export default function App() {
         <div className="h-full">
           {route.page === "home" && <Dashboard web go={go} env={null} />}
           {route.page === "guide" && <Guide web go={go} />}
-          {route.page === "learn" && <TheoryLearn key={route.chapter ?? ""} go={go} initial={route.chapter} />}
+          {route.page === "learn" && (
+            <TheoryLearn
+              key={route.chapter ?? ""}
+              go={go}
+              initial={route.chapter}
+              returnLabel={lessonReturn?.label}
+              onReturn={lessonReturn ? returnFromLesson : undefined}
+            />
+          )}
           {route.page === "exam" && (
             <TheoryExam
-              key={route.paper ?? "manual"}
               autoPaper={route.paper ?? null}
-              onOpenLesson={openLesson}
+              onAutoPaperHandled={() => {
+                if (route.paper) move({ page: "exam" }, "replace");
+              }}
+              onOpenLesson={(chapter) => openLesson(chapter, "exam")}
               // 深链开卷（?paper=official）下，「返回首页」要顶掉这条地址，否则返回键会再次进考试
               onHome={() => move({ page: "home" }, "replace")}
             />
@@ -96,7 +120,7 @@ export default function App() {
             />
           )}
           {route.page === "report" && (
-            <Report onGo={go} onWrongPractice={() => move({ page: "exam", paper: "wrong" }, "push")} onOpenLesson={openLesson} />
+            <Report onGo={go} onWrongPractice={() => move({ page: "exam", paper: "wrong" }, "push")} onOpenLesson={(chapter) => openLesson(chapter, "report")} />
           )}
         </div>
       </main>

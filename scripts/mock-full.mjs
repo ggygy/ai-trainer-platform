@@ -7,7 +7,10 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
-const EDGE = "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
+const EDGE =
+  process.platform === "win32"
+    ? "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
+    : "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
 const BASE = "http://localhost:1420";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const paper = JSON.parse(readFileSync(join(ROOT, "src/data/mock190.json"), "utf8"));
@@ -89,8 +92,19 @@ async function launchBrowser() {
     await see("官方全真卷");
   });
 
-  // S3 全卷作答：数据驱动（判断 √/×；单选/多选逐个点选项字母），下一题推进
+  // S3 全卷作答：先校验倒计时正常递减，再关闭「自动下一题」逐题作答 190 题
   await step("S3 按官方答案全卷作答 190 题", async () => {
+    const timerEl = page.locator(".font-mono.font-bold.text-bad").first();
+    const toSec = (t) => {
+      const [m, s] = t.trim().split(":").map(Number);
+      return m * 60 + s;
+    };
+    const t0 = toSec(await timerEl.innerText());
+    await page.waitForTimeout(1200);
+    const t1 = toSec(await timerEl.innerText());
+    assert.ok(t1 < t0, `倒计时应正常递减：${t0}s -> ${t1}s`);
+    await page.getByTestId("auto-next-toggle").click();
+    assert.equal(await page.getByTestId("auto-next-toggle").getAttribute("aria-pressed"), "false", "应关闭自动下一题以便逐题推进");
     const all = [
       ...paper.judge.map((q) => ({ type: "judge", ans: q.answer })),
       ...paper.single.map((q) => ({ type: "single", ans: q.answer })),

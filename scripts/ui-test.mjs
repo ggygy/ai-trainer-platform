@@ -12,7 +12,10 @@ const mock190 = require("../src/data/mock190.json");
 const practicalAnswers = require("../src/data/practicalAnswers.json");
 const FIXTURES = fileURLToPath(new URL("./fixtures/", import.meta.url)); // 实操核对的夹具（来源见 scripts/fixtures/README.md）
 
-const EDGE = "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
+const EDGE =
+  process.platform === "win32"
+    ? "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
+    : "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
 const BASE = "http://localhost:1420";
 const results = [];
 const jsErrors = [];
@@ -298,9 +301,10 @@ async function launchBrowser() {
     assert.equal(s.practicalFills?.["3.1-2"], undefined, "不是填空题的题不应写入 practicalFills");
   });
 
-  // T6 环境助手：检测 + mock 安装 + mock Jupyter
-  await step("T6 环境助手：重新检测→一键安装(mock 日志)→启动 Jupyter(mock)", async () => {
+  // T6 环境助手：默认未检测（避免切页卡顿）→ 手动重新检测 + mock 安装 + mock Jupyter
+  await step("T6 环境助手：按需检测→重新检测→一键安装(mock 日志)→启动 Jupyter(mock)", async () => {
     await nav("环境助手").click();
+    await see("尚未检测本机环境");
     await page.getByRole("button", { name: /重新检测/ }).click();
     await see("已安装", 8000);
     await page.getByRole("button", { name: /一键安装缺失依赖/ }).click();
@@ -474,6 +478,53 @@ async function launchBrowser() {
     const s = await store();
     assert.equal(s.mockProfile?.ticket, "2612345678", "准考证号应仅存本机 store");
     assert.equal(s.mockProfile?.idTail, "ABC123", "证件后 6 位应仅存本机 store");
+  });
+
+  // T11 倒计时递减 + 自动切下一题 + 切页保活 + 去看讲义无损返回
+  await step("T11 模考体验：倒计时递减→自动下一题(末题不越界)→切页保活→去看讲义返回", async () => {
+    const histBefore = (await store()).history?.length ?? 0;
+    await nav("模拟考试").click();
+    await see("理论模拟考试");
+    await page.locator("div.cursor-pointer").nth(3).getByRole("button", { name: "开始考试", exact: true }).click();
+    await see("第 1 / 45 题");
+    // 1. 倒计时递减
+    const timerText = () => page.locator(".font-mono.font-bold.text-bad").first().innerText();
+    const toSec = (t) => {
+      const [m, s] = t.trim().split(":").map(Number);
+      return m * 60 + s;
+    };
+    const t0 = toSec(await timerText());
+    await page.waitForTimeout(1300);
+    const t1 = toSec(await timerText());
+    assert.ok(t1 < t0, `倒计时应正常递减：${t0}s -> ${t1}s`);
+    // 2. 自动切换下一题（判断题点选后自动跳到第 2 题）
+    await page.getByRole("button", { name: "正确 √" }).click();
+    await see("第 2 / 45 题", 3000);
+    // 3. 切页保活（切到理论学习，再点模拟考试，题号与已答状态保留）
+    await nav("理论学习").click();
+    await see("配套例题");
+    await page.waitForTimeout(1100);
+    await nav("模拟考试").click();
+    await see("第 2 / 45 题");
+    await see("已答 1/45");
+    const t2 = toSec(await timerText());
+    assert.ok(t2 < t1, `切走期间倒计时应继续走：${t1}s -> ${t2}s`);
+    // 4. 最后一题（多选题）不越界、也不误跳
+    await page.getByRole("button", { name: "45", exact: true }).click();
+    await see("第 45 / 45 题");
+    // 5. 交卷后在答题回顾中点「去看讲义」→ 理论学习显示「返回模拟考试」→ 返回后历史记录不重复增加
+    await page.getByRole("button", { name: "交卷" }).click();
+    await see("考试结束");
+    const goLesson = page.getByRole("button", { name: "去看讲义" }).first();
+    await goLesson.waitFor({ state: "visible", timeout: 4000 });
+    await goLesson.click();
+    await see("返回模拟考试");
+    await page.getByRole("button", { name: "返回模拟考试" }).click();
+    await see("考试结束");
+    await page.waitForTimeout(300);
+    assert.equal((await store()).history?.length, histBefore + 1, "从讲义返回答题回顾不应重复记录考试历史");
+    await page.getByRole("button", { name: "返回首页" }).click();
+    await see("备考总览");
   });
 
   await browser.close();

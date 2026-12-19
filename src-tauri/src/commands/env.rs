@@ -99,10 +99,13 @@ fn windows_python_fallback() -> Option<(Vec<String>, String)> {
     for base in ["C:\\Program Files\\Python", "C:\\Program Files (x86)\\Python", "C:\\Python"] {
         roots.push(std::path::PathBuf::from(base));
     }
-    // 3.15 → 3.8 从新到旧逐个试
-    for ver in (38..=315).rev() {
+    // 3.15 → 3.8 从新到旧逐个试；先判断文件存在，避免对不存在路径做无谓 spawn
+    for ver in [315, 314, 313, 312, 311, 310, 39, 38] {
         for root in &roots {
             let exe = root.join(format!("Python{ver}")).join("python.exe");
+            if !exe.is_file() {
+                continue;
+            }
             let mut c = Command::new(&exe);
             c.arg("--version");
             no_window(&mut c);
@@ -466,6 +469,7 @@ fn py_command(py: &[String], extra: &[&str]) -> Command {
         let mut c = Command::new(head);
         c.args(&py[1..]);
         c.args(extra);
+        no_window(&mut c);
         c
     } else {
         let mut s = shell_prefix(py);
@@ -527,7 +531,13 @@ fn python_dists(py: &[String]) -> String {
 }
 
 #[tauri::command]
-pub fn detect_env() -> Vec<ToolInfo> {
+pub async fn detect_env() -> Vec<ToolInfo> {
+    tauri::async_runtime::spawn_blocking(detect_env_sync)
+        .await
+        .unwrap_or_default()
+}
+
+fn detect_env_sync() -> Vec<ToolInfo> {
     let mut result: Vec<ToolInfo> = Vec::new();
 
     let Some((py, py_ver)) = python_prefix() else {
@@ -546,18 +556,7 @@ pub fn detect_env() -> Vec<ToolInfo> {
         detail: "系统运行时".into(),
     });
 
-    let pip_ver = sh_py(&py, &["-m", "pip", "--version"]).unwrap_or_default();
-    // uv venv 不带 pip 模块，但包管理由 uv pip 承担——按「由 uv 提供」标记就绪，避免误报缺失
-    let is_venv = app_venv_python().as_deref() == Some(py[0].as_str());
-    let pip_ok = pip_ver.starts_with("pip ") || is_venv;
-    result.push(ToolInfo {
-        name: "pip".into(),
-        ok: pip_ok,
-        version: if is_venv && !pip_ver.starts_with("pip ") { "uv".into() } else { pip_ver.split_whitespace().nth(1).unwrap_or("").to_string() },
-        detail: "包管理器".into(),
-    });
-
-    // 已装包枚举走 importlib.metadata（uv venv 无 pip 模块，pip list 会假性全缺）
+    // 先一次性枚举已装包（importlib.metadata），pip 与 jupyterlab 优先复用，减少子进程冷启动耗时
     let freeze = python_dists(&py);
     let mut installed: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     for line in freeze.lines() {
@@ -566,16 +565,39 @@ pub fn detect_env() -> Vec<ToolInfo> {
         }
     }
 
-    // jupyter 优先用当前解释器模块探测：venv/用户站点装的 jupyter 不一定在 PATH 上
-    let mut jl_ver = sh_py(&py, &["-m", "jupyter", "lab", "--version"]).unwrap_or_default();
-    if jl_ver.is_empty() {
-        jl_ver = sh("jupyter lab --version || jupyter-lab --version").unwrap_or_default();
-    }
-    let jl_ok = !jl_ver.is_empty();
+    let is_venv = app_venv_python().as_deref() == Some(py[0].as_str());
+    let (pip_ok, pip_version) = if let Some(v) = installed.get("pip") {
+        (true, v.clone())
+    } else if is_venv {
+        // uv venv 不带 pip 模块，但包管理由 uv pip 承担——按「由 uv 提供」标记就绪，避免误报缺失
+        (true, "uv".into())
+    } else {
+        let pip_ver = sh_py(&py, &["-m", "pip", "--version"]).unwrap_or_default();
+        if pip_ver.starts_with("pip ") {
+            (true, pip_ver.split_whitespace().nth(1).unwrap_or("").to_string())
+        } else {
+            (false, String::new())
+        }
+    };
+    result.push(ToolInfo {
+        name: "pip".into(),
+        ok: pip_ok,
+        version: pip_version,
+        detail: "包管理器".into(),
+    });
+
+    // jupyterlab 优先读 importlib.metadata 结果，省去 `python -m jupyter lab --version` 数秒冷启动；
+    // 未在当前解释器包清单中命中时再回落 PATH 探测
+    let (jl_ok, jl_version) = if let Some(v) = installed.get("jupyterlab") {
+        (true, v.clone())
+    } else {
+        let jl_ver = sh("jupyter lab --version || jupyter-lab --version").unwrap_or_default();
+        (!jl_ver.is_empty(), jl_ver)
+    };
     result.push(ToolInfo {
         name: "jupyterlab".into(),
         ok: jl_ok,
-        version: if jl_ok { jl_ver } else { installed.get("jupyterlab").cloned().unwrap_or_default() },
+        version: jl_version,
         detail: "Notebook 服务".into(),
     });
 

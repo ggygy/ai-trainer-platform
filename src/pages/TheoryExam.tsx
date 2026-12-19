@@ -5,10 +5,9 @@ import ExamReview, { type ReviewItem } from "../components/ExamReview";
 import theory from "../data/theory.json";
 import { aiStats, officialPaper, refAnswer } from "../lib/answers";
 import type { ExamMode } from "../lib/api";
+import { useExamSession, type ExamQ as Q, type ReviewFilter } from "../lib/examSession";
 import { JUDGE_OPTIONS, isCorrect, resolveQuestion } from "../lib/questions";
 import { useStore } from "../lib/store";
-
-type Q = { key: string; type: "single" | "multi" | "judge"; id: number; stem: string; options: [string, string][] };
 
 const bank = theory as unknown as { judge: { id: number; stem: string }[]; single: Q[]; multi: Q[] };
 
@@ -86,66 +85,93 @@ type Mode = ExamMode;
 
 export default function TheoryExam({
   autoPaper,
+  onAutoPaperHandled,
   onOpenLesson,
   onHome,
 }: {
   autoPaper?: "official" | "wrong" | null;
+  onAutoPaperHandled?: () => void;
   onOpenLesson?: (code: string) => void;
   /** 结果页「返回首页」由外壳接管（网页版改地址栏而不整页重载）；不传则回到无参数路径 */
   onHome?: () => void;
 }) {
-  const [config, setConfig] = useState<{ j: number; s: number; m: number; mode: Mode } | null>(null);
-  const [officialKey, setOfficialKey] = useState<Record<string, string> | null>(null);
-  const [paper, setPaper] = useState<Q[] | null>(null);
-  const [answers, setAnswers] = useState<Record<string, string[]>>({});
-  const [marked, setMarked] = useState<Set<string>>(new Set());
-  const [cur, setCur] = useState(0);
-  const [seconds, setSeconds] = useState(90 * 60);
-  const [finished, setFinished] = useState(false);
+  const config = useExamSession((s) => s.config);
+  const officialKey = useExamSession((s) => s.officialKey);
+  const paper = useExamSession((s) => s.paper);
+  const answers = useExamSession((s) => s.answers);
+  const markedList = useExamSession((s) => s.marked);
+  const cur = useExamSession((s) => s.cur);
+  const seconds = useExamSession((s) => s.seconds);
+  const finished = useExamSession((s) => s.finished);
+  const reviewFilter = useExamSession((s) => s.reviewFilter);
+  const autoNext = useExamSession((s) => s.autoNext);
+  const startSession = useExamSession((s) => s.startSession);
+  const pickAnswer = useExamSession((s) => s.pickAnswer);
+  const toggleMark = useExamSession((s) => s.toggleMark);
+  const setCur = useExamSession((s) => s.setCur);
+  const finishSession = useExamSession((s) => s.finishSession);
+  const clearSession = useExamSession((s) => s.clearSession);
+  const setReviewFilter = useExamSession((s) => s.setReviewFilter);
+  const setAutoNext = useExamSession((s) => s.setAutoNext);
+  const marked = useMemo(() => new Set(markedList), [markedList]);
   const [sheetOpen, setSheetOpen] = useState(false); // 手机端答题卡抽屉（桌面端答题卡常驻右栏）
+  const autoNextTimer = useRef<number | null>(null);
+
+  const clearAutoNext = () => {
+    if (autoNextTimer.current !== null) {
+      window.clearTimeout(autoNextTimer.current);
+      autoNextTimer.current = null;
+    }
+  };
+  useEffect(() => () => clearAutoNext(), []);
 
   const start = (j: number, s: number, m: number) => {
-    setConfig({ j, s, m, mode: "normal" });
-    setOfficialKey(null);
-    setPaper(buildPaper(j, s, m));
-    setAnswers({});
-    setMarked(new Set());
-    setCur(0);
-    setSeconds(Math.round((j + s + m) * 90 * 60 / 190));
-    setFinished(false);
+    clearAutoNext();
+    startSession({
+      config: { j, s, m, mode: "normal", durationSec: Math.round(((j + s + m) * 90 * 60) / 190) },
+      officialKey: null,
+      paper: buildPaper(j, s, m),
+    });
   };
 
   const startOfficial = () => {
+    clearAutoNext();
     const { paper, key } = buildOfficialPaper();
-    setConfig({ j: 40, s: 140, m: 10, mode: "official" });
-    setOfficialKey(key);
-    setPaper(paper);
-    setAnswers({});
-    setMarked(new Set());
-    setCur(0);
-    setSeconds(officialPaper.meta.durationMin * 60);
-    setFinished(false);
+    startSession({
+      config: { j: 40, s: 140, m: 10, mode: "official", durationSec: officialPaper.meta.durationMin * 60 },
+      officialKey: key,
+      paper,
+    });
   };
 
   const startWrong = () => {
     const r = buildWrongPaper();
     if (!r) return;
+    clearAutoNext();
     const cnt = (t: Q["type"]) => r.paper.filter((q) => q.type === t).length;
-    setConfig({ j: cnt("judge"), s: cnt("single"), m: cnt("multi"), mode: "wrong" });
-    setOfficialKey(r.key);
-    setPaper(r.paper);
-    setAnswers({});
-    setMarked(new Set());
-    setCur(0);
-    setSeconds(Math.max(Math.round(r.paper.length * 90 * 60 / 190), 5 * 60));
-    setFinished(false);
+    startSession({
+      config: {
+        j: cnt("judge"),
+        s: cnt("single"),
+        m: cnt("multi"),
+        mode: "wrong",
+        durationSec: Math.max(Math.round((r.paper.length * 90 * 60) / 190), 5 * 60),
+      },
+      officialKey: r.key,
+      paper: r.paper,
+    });
   };
 
   useEffect(() => {
-    if (autoPaper === "official") startOfficial();
-    else if (autoPaper === "wrong") startWrong();
+    if (autoPaper === "official") {
+      startOfficial();
+      onAutoPaperHandled?.();
+    } else if (autoPaper === "wrong") {
+      startWrong();
+      onAutoPaperHandled?.();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [autoPaper]);
 
   if (!paper || !config)
     return <StartScreen onStart={start} onOfficial={startOfficial} onWrong={startWrong} />;
@@ -154,13 +180,23 @@ export default function TheoryExam({
       <ResultScreen
         paper={paper}
         answers={answers}
-        elapsedMin={Math.round((totalSeconds(config) - seconds) / 60)}
+        elapsedMin={Math.max(0, Math.round((config.durationSec - seconds) / 60))}
         officialKey={config.mode !== "normal" ? officialKey : null}
         mode={config.mode}
-        again={() => setPaper(null)}
+        again={() => {
+          clearAutoNext();
+          clearSession();
+        }}
         marked={marked}
+        reviewFilter={reviewFilter}
+        onReviewFilterChange={setReviewFilter}
         onOpenLesson={onOpenLesson}
-        onHome={onHome}
+        onHome={() => {
+          clearAutoNext();
+          clearSession();
+          if (onHome) onHome();
+          else location.assign(location.pathname);
+        }}
       />
     );
 
@@ -168,19 +204,32 @@ export default function TheoryExam({
   const answered = Object.keys(answers).filter((k) => answers[k]?.length).length;
 
   const pick = (letter: string) => {
-    const next = { ...answers };
-    if (q.type === "multi") {
-      const curSel = next[q.key] ?? [];
-      next[q.key] = curSel.includes(letter) ? curSel.filter((x) => x !== letter) : [...curSel, letter].sort();
-    } else {
-      next[q.key] = [letter];
+    pickAnswer(q.key, q.type, letter);
+    clearAutoNext();
+    if (autoNext && q.type !== "multi" && cur < paper.length - 1) {
+      const fromIdx = cur;
+      autoNextTimer.current = window.setTimeout(() => {
+        autoNextTimer.current = null;
+        const st = useExamSession.getState();
+        if (st.cur === fromIdx && !st.finished && st.paper && fromIdx + 1 < st.paper.length) {
+          st.setCur(fromIdx + 1);
+        }
+      }, 220);
     }
-    setAnswers(next);
   };
-  // 跳题后顺手收起手机端答题卡
+  // 跳题后顺手收起手机端答题卡，并取消尚未触发的自动切题
   const jump = (i: number) => {
+    clearAutoNext();
     setCur(i);
     setSheetOpen(false);
+  };
+  const abandon = () => {
+    clearAutoNext();
+    clearSession();
+  };
+  const finish = () => {
+    clearAutoNext();
+    finishSession();
   };
 
   return (
@@ -201,9 +250,9 @@ export default function TheoryExam({
             <Timer size={15} className="text-bad" />
             <span className="font-mono text-sm font-bold text-bad tracking-wider">{fmt(seconds)}</span>
           </div>
-          <Btn onClick={() => setPaper(null)}>放弃</Btn>
+          <Btn onClick={abandon}>放弃</Btn>
           <span className="hidden lg:inline-flex">
-            <Btn primary onClick={() => setFinished(true)}>
+            <Btn primary onClick={finish}>
               交卷
             </Btn>
           </span>
@@ -220,18 +269,32 @@ export default function TheoryExam({
                 第 {cur + 1} / {paper.length} 题
               </span>
             </div>
-            <button
-              onClick={() => {
-                const n = new Set(marked);
-                n.has(q.key) ? n.delete(q.key) : n.add(q.key);
-                setMarked(n);
-              }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${
-                marked.has(q.key) ? "bg-warn-soft text-warn" : "bg-surface2 text-ink2"
-              }`}
-            >
-              <Flag size={13} /> {marked.has(q.key) ? "已标记疑问" : "标记疑问"}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="auto-next-toggle"
+                aria-pressed={autoNext}
+                onClick={() => {
+                  if (autoNext) clearAutoNext();
+                  setAutoNext(!autoNext);
+                }}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  autoNext ? "bg-accent-soft text-accent-deep" : "bg-surface2 text-ink3 hover:text-ink2"
+                }`}
+                title="开启后，单选和判断题点选选项将自动跳转下一题"
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${autoNext ? "bg-accent" : "bg-ink3"}`} />
+                自动切题
+              </button>
+              <button
+                onClick={() => toggleMark(q.key)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${
+                  marked.has(q.key) ? "bg-warn-soft text-warn" : "bg-surface2 text-ink2"
+                }`}
+              >
+                <Flag size={13} /> {marked.has(q.key) ? "已标记疑问" : "标记疑问"}
+              </button>
+            </div>
           </div>
 
           <div className="text-[15px] font-medium leading-relaxed text-ink1 mt-4 selectable">
@@ -348,7 +411,7 @@ export default function TheoryExam({
         <Btn className="!px-2 !justify-center" primary onClick={() => jump(Math.min(paper.length - 1, cur + 1))} disabled={cur === paper.length - 1}>
           下一题
         </Btn>
-        <Btn className="!px-2 !justify-center" primary onClick={() => setFinished(true)}>
+        <Btn className="!px-2 !justify-center" primary onClick={finish}>
           交卷
         </Btn>
       </div>
@@ -512,6 +575,8 @@ function ResultScreen({
   mode,
   again,
   marked,
+  reviewFilter,
+  onReviewFilterChange,
   onOpenLesson,
   onHome,
 }: {
@@ -522,6 +587,8 @@ function ResultScreen({
   mode: Mode;
   again: () => void;
   marked: Set<string>;
+  reviewFilter: ReviewFilter;
+  onReviewFilterChange: (f: ReviewFilter) => void;
   onOpenLesson?: (code: string) => void;
   onHome?: () => void;
 }) {
@@ -567,8 +634,9 @@ function ResultScreen({
   );
 
   useEffect(() => {
-    if (savedRef.current) return; // StrictMode 下 effect 跑两次，避免重复记录成绩
+    if (savedRef.current || useExamSession.getState().saved) return; // StrictMode 双跑 & 切页返回均避免重复记录成绩
     savedRef.current = true;
+    useExamSession.getState().markSaved();
     // 刷题统计：官方卷 190 题不属于 900 题库不计入；错题卷只计 j/s/m 题库题
     const theoryKeys =
       mode === "official"
@@ -625,12 +693,17 @@ function ResultScreen({
           再来一场
         </Btn>
         {/* 深链接（?page=exam&paper=official）下 reload 会重新进考试，回到无参数路径才是真的“返回首页” */}
-        <Btn onClick={() => (onHome ? onHome() : location.assign(location.pathname))}>返回首页</Btn>
+        <Btn onClick={onHome}>返回首页</Btn>
         <span className="max-lg:basis-full text-[11px] text-ink3">本场逐题数据已保存，之后可在「成绩错题 → 模拟考记录」随时回看</span>
       </div>
 
       <Card className="mt-5">
-        <ExamReview items={reviewItems} onOpenLesson={onOpenLesson} />
+        <ExamReview
+          items={reviewItems}
+          filter={reviewFilter}
+          onFilterChange={onReviewFilterChange}
+          onOpenLesson={onOpenLesson}
+        />
       </Card>
     </div>
   );
@@ -657,10 +730,6 @@ function Stat({ label, value }: { label: string; value: string }) {
       <div className="text-2xl font-bold text-ink1 mt-2">{value}</div>
     </Card>
   );
-}
-
-function totalSeconds(c: { j: number; s: number; m: number; mode: Mode }) {
-  return c.mode === "official" ? 90 * 60 : Math.round((c.j + c.s + c.m) * 90 * 60 / 190);
 }
 
 function fmt(s: number) {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Sidebar, { type PageId } from "./components/Sidebar";
 import UpdateModal from "./components/UpdateModal";
 import Dashboard from "./pages/Dashboard";
@@ -30,6 +30,8 @@ function initialPractical(): { groupId: string; idx: number } | undefined {
 export default function App() {
   const [page, setPage] = useState<PageId>(initialPage);
   const [tools, setTools] = useState<ToolInfo[] | null>(null);
+  const [envDetecting, setEnvDetecting] = useState(false);
+  const envPromiseRef = useRef<Promise<ToolInfo[] | null> | null>(null);
   const [practicalInitial, setPracticalInitial] = useState<{ groupId: string; idx: number } | undefined>(initialPractical);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [updateHandle, setUpdateHandle] = useState<UpdateHandle | null>(null);
@@ -40,14 +42,30 @@ export default function App() {
   });
   // 答题回顾/错题本「去看讲义」→ 理论学习页直接落到该章；手动导航时清掉回默认章
   const [learnInitial, setLearnInitial] = useState<string | undefined>();
+  // 从模考或成绩页点「去看讲义」进入理论学习时记录来源，提供一键返回按钮
+  const [lessonReturn, setLessonReturn] = useState<{ page: PageId; label: string } | null>(null);
 
-  const refreshEnv = () => {
-    detectEnv()
-      .then((t) => setTools(t))
-      .catch(() => setTools(null));
+  const refreshEnv = (): Promise<ToolInfo[] | null> => {
+    if (envPromiseRef.current) return envPromiseRef.current;
+    setEnvDetecting(true);
+    const p = detectEnv()
+      .then((t) => {
+        setTools(t);
+        return t;
+      })
+      .catch(() => {
+        setTools(null);
+        return null;
+      })
+      .finally(() => {
+        envPromiseRef.current = null;
+        setEnvDetecting(false);
+      });
+    envPromiseRef.current = p;
+    return p;
   };
   useEffect(() => {
-    refreshEnv();
+    // 取消启动自动环境检测，改为在环境助手中按需手动检测，避免启动卡顿与弹出黑框
     // 素材目录默认迁移：老用户的默认目录里没有真实素材（旧版只建过空壳），
     // 未显式指认过目录时自动切到应用素材目录（导入素材包后的落点）
     if (isTauri()) {
@@ -78,16 +96,37 @@ export default function App() {
     setPage(p);
     setExamAuto(null);
     setLearnInitial(undefined);
+    setLessonReturn(null);
   };
 
   const openExamPaper = (paper: "official" | "wrong") => {
     setExamAuto(paper);
+    setLessonReturn(null);
     setPage("exam");
   };
 
-  const openLesson = (code: string) => {
+  const openLesson = (code: string, from?: PageId) => {
+    const src = from ?? page;
+    if (src === "exam") setLessonReturn({ page: "exam", label: "返回模拟考试" });
+    else if (src === "report") setLessonReturn({ page: "report", label: "返回成绩错题" });
+    else setLessonReturn(null);
     setLearnInitial(code);
     setPage("learn");
+  };
+
+  const returnFromLesson = () => {
+    if (!lessonReturn) return;
+    const target = lessonReturn.page;
+    setLessonReturn(null);
+    setLearnInitial(undefined);
+    setPage(target);
+  };
+
+  const goHomeClean = () => {
+    if (window.location.search) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    navigate("home");
   };
 
   const openPractical = (groupId: string, idx: number) => {
@@ -101,7 +140,15 @@ export default function App() {
         page={page}
         onNavigate={navigate}
         envOk={tools === null ? null : missing === 0}
-        envText={tools === null ? "正在检测环境…" : missing === 0 ? "环境就绪 · Jupyter 可启动" : `环境待修复 · ${missing} 项依赖`}
+        envText={
+          envDetecting
+            ? "正在检测环境…"
+            : tools === null
+              ? "环境未检测 · 按需检测"
+              : missing === 0
+                ? "环境就绪 · Jupyter 可启动"
+                : `环境待修复 · ${missing} 项依赖`
+        }
         version={APP_VERSION}
         hasUpdate={updateHandle !== null}
         onCheckUpdate={() => setUpdateOpen(true)}
@@ -109,12 +156,26 @@ export default function App() {
       <main className="flex-1 min-w-0 min-h-0">
         {page === "home" && <Dashboard go={navigate} env={envState} />}
         {page === "guide" && <Guide go={navigate} />}
-        {page === "learn" && <TheoryLearn go={navigate} initial={learnInitial} />}
-        {page === "exam" && <TheoryExam autoPaper={examAuto} onOpenLesson={openLesson} />}
+        {page === "learn" && (
+          <TheoryLearn
+            go={navigate}
+            initial={learnInitial}
+            returnLabel={lessonReturn?.label}
+            onReturn={lessonReturn ? returnFromLesson : undefined}
+          />
+        )}
+        {page === "exam" && (
+          <TheoryExam
+            autoPaper={examAuto}
+            onAutoPaperHandled={() => setExamAuto(null)}
+            onOpenLesson={(code) => openLesson(code, "exam")}
+            onHome={goHomeClean}
+          />
+        )}
         {page === "practical" && <PracticalTrain openQ={openPractical} />}
         {page === "practical-exam" && <PracticalExam initial={practicalInitial} />}
-        {page === "env" && <EnvAssistant onEnvChanged={refreshEnv} go={navigate} />}
-        {page === "report" && <Report onGo={navigate} onWrongPractice={() => openExamPaper("wrong")} onOpenLesson={openLesson} />}
+        {page === "env" && <EnvAssistant tools={tools} detecting={envDetecting} onDetect={refreshEnv} go={navigate} />}
+        {page === "report" && <Report onGo={navigate} onWrongPractice={() => openExamPaper("wrong")} onOpenLesson={(code) => openLesson(code, "report")} />}
       </main>
       <UpdateModal open={updateOpen} onClose={() => setUpdateOpen(false)} />
     </div>

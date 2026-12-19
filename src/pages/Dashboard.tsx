@@ -210,7 +210,7 @@ export default function Dashboard({
               title="运行环境"
               right={
                 env === null ? (
-                  <Badge tone="muted">检测中</Badge>
+                  <Badge tone="muted">未检测</Badge>
                 ) : env.ok ? (
                   <Badge>环境就绪</Badge>
                 ) : (
@@ -219,7 +219,16 @@ export default function Dashboard({
               }
             />
             <div className="flex flex-col gap-2.5">
-              {env === null && <div className="text-xs text-ink3 flex items-center gap-2"><Info size={14} /> 正在检测本机环境…</div>}
+              {env === null && (
+                <>
+                  <div className="text-xs text-ink3 leading-relaxed">
+                    为避免启动卡顿，本机环境改为按需检测，准备做实操题前点击下方按钮检测即可。
+                  </div>
+                  <Btn className="w-full !justify-center mt-1" onClick={() => go("env")}>
+                    前往环境助手检测
+                  </Btn>
+                </>
+              )}
               {env !== null && (
                 <>
                   <EnvRow ok label="Python 运行时" status="已安装" />

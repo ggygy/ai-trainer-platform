@@ -32,9 +32,22 @@ import type { PageId } from "../components/Sidebar";
 
 type Phase = "idle" | "detecting" | "installing";
 
-export default function EnvAssistant({ onEnvChanged, go }: { onEnvChanged: () => void; go?: (p: PageId) => void }) {
-  const [tools, setTools] = useState<ToolInfo[]>([]);
-  const [phase, setPhase] = useState<Phase>("idle");
+export default function EnvAssistant({
+  tools: propTools,
+  detecting: propDetecting,
+  onDetect,
+  onEnvChanged,
+  go,
+}: {
+  tools?: ToolInfo[] | null;
+  detecting?: boolean;
+  onDetect?: () => Promise<ToolInfo[] | null>;
+  onEnvChanged?: () => void;
+  go?: (p: PageId) => void;
+}) {
+  const [localTools, setLocalTools] = useState<ToolInfo[] | null>(null);
+  const [localPhase, setLocalPhase] = useState<Phase>("idle");
+  const [installing, setInstalling] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const [jupyter, setJupyter] = useState<{ running: boolean; url: string }>({ running: false, url: "" });
   const materialDir = useStore((s) => s.materialDir);
@@ -46,24 +59,41 @@ export default function EnvAssistant({ onEnvChanged, go }: { onEnvChanged: () =>
   const unReadyRef = useRef<(() => void) | null>(null);
   const unFailedRef = useRef<(() => void) | null>(null);
 
+  const controlled = onDetect !== undefined;
+  const resolvedTools = controlled ? (propTools ?? null) : localTools;
+  const tools = resolvedTools ?? [];
+  const isDetecting = controlled ? !!propDetecting : localPhase === "detecting";
+  const phase: Phase = installing ? "installing" : isDetecting ? "detecting" : "idle";
+  const detected = resolvedTools !== null;
+
   const detect = async () => {
-    setPhase("detecting");
+    if (controlled) {
+      setLogs((l) => [...l, "$ ai-trainer env detect"]);
+      const res = await onDetect();
+      if (res === null) {
+        setLogs((l) => [...l, "[错误] 检测失败，请稍后重试"]);
+      } else {
+        const miss = res.filter((t) => !t.ok && !["python", "pip"].includes(t.name)).length;
+        setLogs((l) => [...l, miss ? `✓ 检测完成：${miss} 项依赖缺失` : "✓ 检测完成：全部依赖就绪"]);
+      }
+      return;
+    }
+    setLocalPhase("detecting");
     try {
-      setTools(await detectEnv());
+      const res = await detectEnv();
+      setLocalTools(res);
+      onEnvChanged?.();
     } catch (e) {
       setLogs((l) => [...l, `[错误] 检测失败: ${String(e)}`]);
     }
-    setPhase("idle");
-    onEnvChanged();
+    setLocalPhase("idle");
   };
 
   useEffect(() => {
-    detect();
     return () => {
       unReadyRef.current?.();
       unFailedRef.current?.();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -99,14 +129,14 @@ export default function EnvAssistant({ onEnvChanged, go }: { onEnvChanged: () =>
   const runInstall = async () => {
     const names = missing.map((m) => m.name);
     if (!names.length) return;
-    setPhase("installing");
+    setInstalling(true);
     setLogs((l) => [...l, `$ ai-trainer env install ${names.join(" ")}`]);
     await installPackages(
       names,
       (line) => setLogs((l) => [...l.slice(-400), line]),
       (ok) => {
         setLogs((l) => [...l, ok ? "$ 安装完成 ✓" : "$ 安装过程出现错误，详见上方日志"]);
-        setPhase("idle");
+        setInstalling(false);
         detect();
       },
     );
@@ -114,13 +144,13 @@ export default function EnvAssistant({ onEnvChanged, go }: { onEnvChanged: () =>
 
   // 未检测到 Python 时的一键引导安装（Windows 静默装 / macOS 打开官方安装器）
   const runPythonInstall = async () => {
-    setPhase("installing");
+    setInstalling(true);
     setLogs((l) => [...l, "$ ai-trainer env install-python"]);
     await installPython(
       (line) => setLogs((l) => [...l.slice(-400), line]),
       (ok) => {
         setLogs((l) => [...l, ok ? "$ Python 就绪 ✓" : "$ Python 自动安装未完成，详见上方日志"]);
-        setPhase("idle");
+        setInstalling(false);
         detect();
       },
     );
@@ -204,24 +234,39 @@ export default function EnvAssistant({ onEnvChanged, go }: { onEnvChanged: () =>
       />
 
       <div className="grid grid-cols-4 gap-3.5">
-        <StatCard label="Python 运行时" value={tools.find((t) => t.name === "python")?.version || "—"} delta={tools.find((t) => t.name === "python")?.ok ? "已安装" : "未安装"} ok={!!tools.find((t) => t.name === "python")?.ok} />
+        <StatCard
+          label="Python 运行时"
+          value={detected ? tools.find((t) => t.name === "python")?.version || "—" : "—"}
+          delta={!detected ? (isDetecting ? "正在检测…" : "尚未检测") : tools.find((t) => t.name === "python")?.ok ? "已安装" : "未安装"}
+          tone={!detected ? "muted" : tools.find((t) => t.name === "python")?.ok ? "ok" : "warn"}
+        />
         <StatCard
           label="Jupyter 服务"
-          value={jupyter.running ? "运行中" : tools.find((t) => t.name.startsWith("jupyter"))?.version || "—"}
-          delta={jupyter.running ? "已就绪 · 可在应用内打开" : tools.some((t) => t.name.startsWith("jupyter") && t.ok) ? "已安装 · 未启动" : "未安装"}
-          ok={jupyter.running}
+          value={jupyter.running ? "运行中" : detected ? tools.find((t) => t.name.startsWith("jupyter"))?.version || "—" : "—"}
+          delta={
+            jupyter.running
+              ? "已就绪 · 可在应用内打开"
+              : !detected
+                ? isDetecting
+                  ? "正在检测…"
+                  : "尚未检测"
+                : tools.some((t) => t.name.startsWith("jupyter") && t.ok)
+                  ? "已安装 · 未启动"
+                  : "未安装"
+          }
+          tone={jupyter.running ? "ok" : !detected ? "muted" : "warn"}
         />
         <StatCard
           label="核心依赖包"
-          value={`${coreInstalled}/${DEPENDENCIES.length - 2}`}
-          delta={missing.length ? `${missing.length} 项待安装` : "全部就绪"}
-          ok={!missing.length}
+          value={detected ? `${coreInstalled}/${DEPENDENCIES.length - 2}` : "—"}
+          delta={!detected ? (isDetecting ? "正在检测…" : "尚未检测") : missing.length ? `${missing.length} 项待安装` : "全部就绪"}
+          tone={!detected ? "muted" : missing.length ? "warn" : "ok"}
         />
         <StatCard
           label="实操题可用"
-          value={missing.length ? `${Math.max(0, 40 - missing.length * 3)}/40` : "40/40"}
-          delta={missing.length ? "依赖补齐后恢复" : "全部可练习"}
-          ok={!missing.length}
+          value={detected ? (missing.length ? `${Math.max(0, 40 - missing.length * 3)}/40` : "40/40") : "—"}
+          delta={!detected ? (isDetecting ? "正在检测…" : "尚未检测") : missing.length ? "依赖补齐后恢复" : "全部可练习"}
+          tone={!detected ? "muted" : missing.length ? "warn" : "ok"}
         />
       </div>
 
@@ -230,7 +275,17 @@ export default function EnvAssistant({ onEnvChanged, go }: { onEnvChanged: () =>
           <CardHead
             title="依赖清单"
             sub={`环境 ai-trainer · 共 ${DEPENDENCIES.length} 项`}
-            right={missing.length ? <Badge tone="bad">{missing.length} 项缺失</Badge> : <Badge>全部就绪</Badge>}
+            right={
+              isDetecting ? (
+                <Badge tone="muted">检测中…</Badge>
+              ) : !detected ? (
+                <Badge tone="muted">未检测</Badge>
+              ) : missing.length ? (
+                <Badge tone="bad">{missing.length} 项缺失</Badge>
+              ) : (
+                <Badge>全部就绪</Badge>
+              )
+            }
           />
           <div className="flex text-[11px] font-medium text-ink3 px-3 pb-2 gap-3">
             <span className="w-5" />
@@ -240,13 +295,24 @@ export default function EnvAssistant({ onEnvChanged, go }: { onEnvChanged: () =>
             <span className="w-[88px]">状态</span>
           </div>
           <div className="flex flex-col gap-1 flex-1 overflow-y-auto">
-            {tools.length === 0 && <div className="text-xs text-ink3 px-3 py-6">正在检测本机环境…</div>}
+            {!detected && (
+              <div className="text-xs text-ink3 px-3 py-2.5 mb-1 rounded-lg bg-surface2 leading-relaxed">
+                {isDetecting
+                  ? "正在检测本机环境，请稍候…"
+                  : "尚未检测本机环境：为避免启动与切页卡顿，已改为按需检测，请点击右上角「重新检测」开始。"}
+              </div>
+            )}
             {DEPENDENCIES.map((dep) => {
               const t = tools.find((x) => x.name === dep.pip);
               const ok = !!t?.ok;
+              const showMissing = detected && !ok;
               return (
-                <div key={dep.pip} className={`flex items-center gap-3 px-3 py-2 rounded-lg ${ok ? "" : "bg-bad-soft"}`}>
-                  {ok ? (
+                <div key={dep.pip} className={`flex items-center gap-3 px-3 py-2 rounded-lg ${showMissing ? "bg-bad-soft" : ""}`}>
+                  {!detected ? (
+                    <span className="w-[15px] h-[15px] flex items-center justify-center shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-ink3" />
+                    </span>
+                  ) : ok ? (
                     <CircleCheck size={15} className="text-ok shrink-0" />
                   ) : (
                     <CircleAlert size={15} className="text-bad shrink-0" />
@@ -255,8 +321,12 @@ export default function EnvAssistant({ onEnvChanged, go }: { onEnvChanged: () =>
                   <span className="flex-1 text-[11px] text-ink2 truncate">{dep.use}</span>
                   <span className="w-[90px] font-mono text-[11px] text-ink3">{dep.version}</span>
                   <span className="w-[88px]">
-                    {!t && phase === "detecting" ? (
+                    {isDetecting ? (
                       <span className="text-[11px] text-ink3">检测中…</span>
+                    ) : !detected ? (
+                      <Badge tone="muted" dot={false}>
+                        未检测
+                      </Badge>
                     ) : ok ? (
                       <Badge>已安装</Badge>
                     ) : (
@@ -346,7 +416,9 @@ export default function EnvAssistant({ onEnvChanged, go }: { onEnvChanged: () =>
             />
             {/* 缺失项多时内部滚动：此前整卡撑高把下方「安装日志」压到只剩两三行（issue #5 显示不全） */}
             <div className="flex flex-col gap-2 max-h-[128px] overflow-y-auto">
-              {missing.length === 0 ? (
+              {!detected ? (
+                <div className="text-xs text-ink3">请先点击「重新检测」确认缺失依赖</div>
+              ) : missing.length === 0 ? (
                 <div className="text-xs text-ink3">没有待安装的依赖 ✓</div>
               ) : (
                 missing.map((m, i) => (
@@ -392,12 +464,12 @@ export default function EnvAssistant({ onEnvChanged, go }: { onEnvChanged: () =>
   );
 }
 
-function StatCard({ label, value, delta, ok }: { label: string; value: string; delta: string; ok: boolean }) {
+function StatCard({ label, value, delta, tone }: { label: string; value: string; delta: string; tone: "ok" | "warn" | "muted" }) {
   return (
     <Card className="!p-[18px]">
       <div className="text-xs text-ink2">{label}</div>
       <div className="text-[26px] font-bold text-ink1 mt-2 leading-none">{value}</div>
-      <div className={`text-[11px] mt-2 ${ok ? "text-ok" : "text-warn"}`}>{delta}</div>
+      <div className={`text-[11px] mt-2 ${tone === "ok" ? "text-ok" : tone === "warn" ? "text-warn" : "text-ink3"}`}>{delta}</div>
     </Card>
   );
 }

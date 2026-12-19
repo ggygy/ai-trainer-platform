@@ -21,7 +21,17 @@ const quizLinks = quizLinksRaw as unknown as {
 /** 一道例题的作答快照：切题/切回后仍能看到当时的选择与判分 */
 type QuizState = { picked?: string | null; pickedMulti?: string[]; submitted?: boolean };
 
-export default function TheoryLearn({ go, initial }: { go: (p: PageId) => void; initial?: string }) {
+export default function TheoryLearn({
+  go,
+  initial,
+  returnLabel,
+  onReturn,
+}: {
+  go: (p: PageId) => void;
+  initial?: string;
+  returnLabel?: string;
+  onReturn?: () => void;
+}) {
   // 默认打开最高权重单元（3.1 共 18 分）的第一章；答题回顾「去看讲义」传入章节代码则直接落到该章
   const [sel, setSel] = useState(initial && LESSONS[initial] ? initial : "3.1.1");
   const lesson = LESSONS[sel];
@@ -30,6 +40,15 @@ export default function TheoryLearn({ go, initial }: { go: (p: PageId) => void; 
   const [filter, setFilter] = useState<"all" | "undo" | "wrong">("all");
   const [showPoint, setShowPoint] = useState(false); // 「本题考点」弹层
   const [treeOpen, setTreeOpen] = useState(false); // 手机端目录抽屉（桌面端目录常驻左栏）
+
+  useEffect(() => {
+    if (initial && LESSONS[initial]) {
+      setSel(initial);
+      setQuizIdx(0);
+      setFilter("all");
+      setShowPoint(false);
+    }
+  }, [initial]);
   const quizRef = useRef<HTMLDivElement>(null);
   const quizPool = lessonQuiz(sel); // 仅本章打标真题，单选/判断/多选交错
   const q: QuizQuestion = quizPool[quizIdx % quizPool.length];
@@ -111,6 +130,11 @@ export default function TheoryLearn({ go, initial }: { go: (p: PageId) => void; 
         sub={`理论学习 / ${lesson.unit.replace(/^(\d+\.\d+)\s/, "$1 · ")}`}
         right={
           <>
+            {onReturn && (
+              <Btn onClick={onReturn}>
+                <ChevronLeft size={14} /> {returnLabel ?? "返回"}
+              </Btn>
+            )}
             {mastered && <Badge>已掌握 ✓</Badge>}
             <Btn className="lg:hidden" onClick={() => setTreeOpen(true)}>
               <ListTree size={14} /> 目录

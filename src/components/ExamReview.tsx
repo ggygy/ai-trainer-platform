@@ -8,8 +8,23 @@ import { TYPE_LABEL, srcLabel, type ResolvedQ } from "../lib/questions";
 export type ReviewItem = { q: ResolvedQ; picked: string[]; ok: boolean; marked?: boolean };
 type Filter = "all" | "wrong" | "blank" | "marked";
 
-export default function ExamReview({ items, onOpenLesson }: { items: ReviewItem[]; onOpenLesson?: (code: string) => void }) {
-  const [filter, setFilter] = useState<Filter>("all");
+export default function ExamReview({
+  items,
+  onOpenLesson,
+  filter: propFilter,
+  onFilterChange,
+}: {
+  items: ReviewItem[];
+  onOpenLesson?: (code: string) => void;
+  filter?: Filter;
+  onFilterChange?: (f: Filter) => void;
+}) {
+  const [localFilter, setLocalFilter] = useState<Filter>("all");
+  const filter = propFilter ?? localFilter;
+  const setFilter = (f: Filter) => {
+    if (onFilterChange) onFilterChange(f);
+    else setLocalFilter(f);
+  };
   const [jumpKey, setJumpKey] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const counts = useMemo(

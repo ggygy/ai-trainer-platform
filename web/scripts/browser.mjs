@@ -1,7 +1,10 @@
 // 网页版测试脚本共用：启动浏览器。先用系统 Edge（无头），它的 rAF 不触发（Edge 自动更新后的已知问题）或没装时回落内置 headless shell。
 import { chromium } from "playwright-core";
 
-export const EDGE = "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
+export const EDGE =
+  process.platform === "win32"
+    ? "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
+    : "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
 
 export async function launchBrowser() {
   try {

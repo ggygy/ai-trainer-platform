@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Timer, Flag, RotateCw, FileSpreadsheet, BadgeCheck, Sparkles, X } from "lucide-react";
-import { Badge, Btn, Card, Chip, OptionRow } from "../components/exam-ui";
+import { Timer, Flag, RotateCw, FileSpreadsheet, BadgeCheck, Sparkles, X, CircleCheck, CircleX } from "lucide-react";
+import { Badge, Btn, Card, Chip, Ghost, OptionRow } from "../components/exam-ui";
 import ExamReview, { type ReviewItem } from "../components/ExamReview";
+import WrongFeedback from "../components/WrongFeedback";
 import theory from "../data/theory.json";
 import { aiStats, officialPaper, refAnswer } from "../lib/answers";
 import type { ExamMode } from "../lib/api";
+import { useExamSession, type ExamQ as Q, type ReviewFilter } from "../lib/examSession";
 import { JUDGE_OPTIONS, isCorrect, resolveQuestion } from "../lib/questions";
 import { useStore } from "../lib/store";
-
-type Q = { key: string; type: "single" | "multi" | "judge"; id: number; stem: string; options: [string, string][] };
 
 const bank = theory as unknown as { judge: { id: number; stem: string }[]; single: Q[]; multi: Q[] };
 
@@ -86,66 +86,105 @@ type Mode = ExamMode;
 
 export default function TheoryExam({
   autoPaper,
+  onAutoPaperHandled,
   onOpenLesson,
   onHome,
 }: {
   autoPaper?: "official" | "wrong" | null;
+  onAutoPaperHandled?: () => void;
   onOpenLesson?: (code: string) => void;
   /** 结果页「返回首页」由外壳接管（网页版改地址栏而不整页重载）；不传则回到无参数路径 */
   onHome?: () => void;
 }) {
-  const [config, setConfig] = useState<{ j: number; s: number; m: number; mode: Mode } | null>(null);
-  const [officialKey, setOfficialKey] = useState<Record<string, string> | null>(null);
-  const [paper, setPaper] = useState<Q[] | null>(null);
-  const [answers, setAnswers] = useState<Record<string, string[]>>({});
-  const [marked, setMarked] = useState<Set<string>>(new Set());
-  const [cur, setCur] = useState(0);
-  const [seconds, setSeconds] = useState(90 * 60);
-  const [finished, setFinished] = useState(false);
+  const config = useExamSession((s) => s.config);
+  const officialKey = useExamSession((s) => s.officialKey);
+  const paper = useExamSession((s) => s.paper);
+  const answers = useExamSession((s) => s.answers);
+  const markedList = useExamSession((s) => s.marked);
+  const cur = useExamSession((s) => s.cur);
+  const seconds = useExamSession((s) => s.seconds);
+  const elapsedMin = useExamSession((s) => s.elapsedMin);
+  const finished = useExamSession((s) => s.finished);
+  const reviewFilter = useExamSession((s) => s.reviewFilter);
+  const autoNext = useExamSession((s) => s.autoNext);
+  const wrongInstant = useExamSession((s) => s.wrongInstant);
+  const revealedKeys = useExamSession((s) => s.revealedKeys);
+  const startSession = useExamSession((s) => s.startSession);
+  const pickAnswer = useExamSession((s) => s.pickAnswer);
+  const toggleMark = useExamSession((s) => s.toggleMark);
+  const setCur = useExamSession((s) => s.setCur);
+  const finishSession = useExamSession((s) => s.finishSession);
+  const clearSession = useExamSession((s) => s.clearSession);
+  const setReviewFilter = useExamSession((s) => s.setReviewFilter);
+  const setAutoNext = useExamSession((s) => s.setAutoNext);
+  const setWrongInstant = useExamSession((s) => s.setWrongInstant);
+  const revealKey = useExamSession((s) => s.revealKey);
+  const store = useStore();
+  const marked = useMemo(() => new Set(markedList), [markedList]);
   const [sheetOpen, setSheetOpen] = useState(false); // 手机端答题卡抽屉（桌面端答题卡常驻右栏）
+  const autoNextTimer = useRef<number | null>(null);
+  const activeQ = paper && !finished ? paper[cur] : null;
+  const resolvedActiveQ = useMemo(
+    () => (activeQ ? resolveQuestion(store, activeQ.key) : null),
+    [store, activeQ?.key],
+  );
+
+  const clearAutoNext = () => {
+    if (autoNextTimer.current !== null) {
+      window.clearTimeout(autoNextTimer.current);
+      autoNextTimer.current = null;
+    }
+  };
+  useEffect(() => () => clearAutoNext(), []);
 
   const start = (j: number, s: number, m: number) => {
-    setConfig({ j, s, m, mode: "normal" });
-    setOfficialKey(null);
-    setPaper(buildPaper(j, s, m));
-    setAnswers({});
-    setMarked(new Set());
-    setCur(0);
-    setSeconds(Math.round((j + s + m) * 90 * 60 / 190));
-    setFinished(false);
+    clearAutoNext();
+    startSession({
+      config: { j, s, m, mode: "normal", durationSec: Math.round(((j + s + m) * 90 * 60) / 190) },
+      officialKey: null,
+      paper: buildPaper(j, s, m),
+    });
   };
 
   const startOfficial = () => {
+    clearAutoNext();
     const { paper, key } = buildOfficialPaper();
-    setConfig({ j: 40, s: 140, m: 10, mode: "official" });
-    setOfficialKey(key);
-    setPaper(paper);
-    setAnswers({});
-    setMarked(new Set());
-    setCur(0);
-    setSeconds(officialPaper.meta.durationMin * 60);
-    setFinished(false);
+    startSession({
+      config: { j: 40, s: 140, m: 10, mode: "official", durationSec: officialPaper.meta.durationMin * 60 },
+      officialKey: key,
+      paper,
+    });
   };
 
   const startWrong = () => {
     const r = buildWrongPaper();
     if (!r) return;
+    clearAutoNext();
     const cnt = (t: Q["type"]) => r.paper.filter((q) => q.type === t).length;
-    setConfig({ j: cnt("judge"), s: cnt("single"), m: cnt("multi"), mode: "wrong" });
-    setOfficialKey(r.key);
-    setPaper(r.paper);
-    setAnswers({});
-    setMarked(new Set());
-    setCur(0);
-    setSeconds(Math.max(Math.round(r.paper.length * 90 * 60 / 190), 5 * 60));
-    setFinished(false);
+    startSession({
+      config: {
+        j: cnt("judge"),
+        s: cnt("single"),
+        m: cnt("multi"),
+        mode: "wrong",
+        durationSec: 0,
+        untimed: true,
+      },
+      officialKey: r.key,
+      paper: r.paper,
+    });
   };
 
   useEffect(() => {
-    if (autoPaper === "official") startOfficial();
-    else if (autoPaper === "wrong") startWrong();
+    if (autoPaper === "official") {
+      startOfficial();
+      onAutoPaperHandled?.();
+    } else if (autoPaper === "wrong") {
+      startWrong();
+      onAutoPaperHandled?.();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [autoPaper]);
 
   if (!paper || !config)
     return <StartScreen onStart={start} onOfficial={startOfficial} onWrong={startWrong} />;
@@ -154,33 +193,71 @@ export default function TheoryExam({
       <ResultScreen
         paper={paper}
         answers={answers}
-        elapsedMin={Math.round((totalSeconds(config) - seconds) / 60)}
+        elapsedMin={elapsedMin}
         officialKey={config.mode !== "normal" ? officialKey : null}
         mode={config.mode}
-        again={() => setPaper(null)}
+        again={() => {
+          clearAutoNext();
+          clearSession();
+        }}
         marked={marked}
+        reviewFilter={reviewFilter}
+        onReviewFilterChange={setReviewFilter}
         onOpenLesson={onOpenLesson}
-        onHome={onHome}
+        onHome={() => {
+          clearAutoNext();
+          clearSession();
+          if (onHome) onHome();
+          else location.assign(location.pathname);
+        }}
       />
     );
 
   const q = paper[cur];
   const answered = Object.keys(answers).filter((k) => answers[k]?.length).length;
+  const isWrongMode = config.mode === "wrong";
+  const isWrongInstant = isWrongMode && wrongInstant;
+  const curPicked = answers[q.key] ?? [];
+  const curRight = officialKey?.[q.key] ?? resolvedActiveQ?.answer ?? null;
+  const isRevealed =
+    isWrongInstant &&
+    (q.type === "multi"
+      ? revealedKeys.includes(q.key)
+      : curPicked.length > 0 || revealedKeys.includes(q.key));
+  const curOk = isCorrect(curRight, curPicked);
+  const showTimer = !isWrongMode && !config.untimed;
 
   const pick = (letter: string) => {
-    const next = { ...answers };
-    if (q.type === "multi") {
-      const curSel = next[q.key] ?? [];
-      next[q.key] = curSel.includes(letter) ? curSel.filter((x) => x !== letter) : [...curSel, letter].sort();
-    } else {
-      next[q.key] = [letter];
+    pickAnswer(q.key, q.type, letter);
+    clearAutoNext();
+    if (isWrongInstant) {
+      if (q.type !== "multi") revealKey(q.key);
+      return;
     }
-    setAnswers(next);
+    if (autoNext && q.type !== "multi" && cur < paper.length - 1) {
+      const fromIdx = cur;
+      autoNextTimer.current = window.setTimeout(() => {
+        autoNextTimer.current = null;
+        const st = useExamSession.getState();
+        if (st.cur === fromIdx && !st.finished && st.paper && fromIdx + 1 < st.paper.length) {
+          st.setCur(fromIdx + 1);
+        }
+      }, 220);
+    }
   };
-  // 跳题后顺手收起手机端答题卡
+  // 跳题后顺手收起手机端答题卡，并取消尚未触发的自动切题
   const jump = (i: number) => {
+    clearAutoNext();
     setCur(i);
     setSheetOpen(false);
+  };
+  const abandon = () => {
+    clearAutoNext();
+    clearSession();
+  };
+  const finish = () => {
+    clearAutoNext();
+    finishSession();
   };
 
   return (
@@ -197,13 +274,15 @@ export default function TheoryExam({
           </span>
         </div>
         <div className="flex items-center gap-2.5">
-          <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-bad-soft">
-            <Timer size={15} className="text-bad" />
-            <span className="font-mono text-sm font-bold text-bad tracking-wider">{fmt(seconds)}</span>
-          </div>
-          <Btn onClick={() => setPaper(null)}>放弃</Btn>
+          {showTimer && (
+            <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-bad-soft">
+              <Timer size={15} className="text-bad" />
+              <span className="font-mono text-sm font-bold text-bad tracking-wider">{fmt(seconds)}</span>
+            </div>
+          )}
+          <Btn onClick={abandon}>放弃</Btn>
           <span className="hidden lg:inline-flex">
-            <Btn primary onClick={() => setFinished(true)}>
+            <Btn primary onClick={finish}>
               交卷
             </Btn>
           </span>
@@ -211,27 +290,61 @@ export default function TheoryExam({
       </div>
 
       <div className="flex flex-col lg:flex-row gap-3 lg:gap-4 flex-1 min-h-0">
-        {/* 手机端题目卡片自己滚动，底部操作栏始终可见 */}
-        <Card className="flex-1 min-w-0 flex flex-col !p-4 lg:!p-6 overflow-y-auto lg:overflow-visible">
-          <div className="flex items-center justify-between">
+        {/* 题目卡片内部滚动，避免解析反馈展开时撑破整页 */}
+        <Card className="flex-1 min-w-0 flex flex-col !p-4 lg:!p-6 overflow-y-auto">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2.5">
               <Chip active>{q.type === "single" ? "单选" : q.type === "multi" ? "多选" : "判断"}</Chip>
               <span className="text-[13px] font-medium text-ink2">
                 第 {cur + 1} / {paper.length} 题
               </span>
             </div>
-            <button
-              onClick={() => {
-                const n = new Set(marked);
-                n.has(q.key) ? n.delete(q.key) : n.add(q.key);
-                setMarked(n);
-              }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${
-                marked.has(q.key) ? "bg-warn-soft text-warn" : "bg-surface2 text-ink2"
-              }`}
-            >
-              <Flag size={13} /> {marked.has(q.key) ? "已标记疑问" : "标记疑问"}
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              {isWrongMode && (
+                <button
+                  type="button"
+                  data-testid="instant-feedback-toggle"
+                  aria-pressed={wrongInstant}
+                  onClick={() => {
+                    clearAutoNext();
+                    setWrongInstant(!wrongInstant);
+                  }}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    wrongInstant ? "bg-accent-soft text-accent-deep" : "bg-surface2 text-ink3 hover:text-ink2"
+                  }`}
+                  title="开启后，作答或点击「直接看答案」会立刻显示答案、解析与「去看讲义」入口"
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${wrongInstant ? "bg-accent" : "bg-ink3"}`} />
+                  即刻出答案
+                </button>
+              )}
+              {!isWrongInstant && (
+                <button
+                  type="button"
+                  data-testid="auto-next-toggle"
+                  aria-pressed={autoNext}
+                  onClick={() => {
+                    if (autoNext) clearAutoNext();
+                    setAutoNext(!autoNext);
+                  }}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    autoNext ? "bg-accent-soft text-accent-deep" : "bg-surface2 text-ink3 hover:text-ink2"
+                  }`}
+                  title="开启后，单选和判断题点选选项将自动跳转下一题"
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${autoNext ? "bg-accent" : "bg-ink3"}`} />
+                  自动切题
+                </button>
+              )}
+              <button
+                onClick={() => toggleMark(q.key)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ${
+                  marked.has(q.key) ? "bg-warn-soft text-warn" : "bg-surface2 text-ink2"
+                }`}
+              >
+                <Flag size={13} /> {marked.has(q.key) ? "已标记疑问" : "标记疑问"}
+              </button>
+            </div>
           </div>
 
           <div className="text-[15px] font-medium leading-relaxed text-ink1 mt-4 selectable">
@@ -241,22 +354,71 @@ export default function TheoryExam({
           <div className="flex flex-col gap-2.5 mt-4">
             {q.type === "judge" ? (
               <>
-                {["√", "×"].map((v) => (
-                  <JudgeRow key={v} label={v === "√" ? "正确 √" : "错误 ×"} selected={answers[q.key]?.[0] === v} onClick={() => pick(v)} />
-                ))}
+                {["√", "×"].map((v) => {
+                  const selected = curPicked[0] === v;
+                  const state =
+                    isRevealed && curRight
+                      ? curRight === v
+                        ? "right"
+                        : selected
+                          ? "wrong"
+                          : undefined
+                      : undefined;
+                  return (
+                    <JudgeRow
+                      key={v}
+                      label={v === "√" ? "正确 √" : "错误 ×"}
+                      selected={selected}
+                      state={state}
+                      onClick={() => pick(v)}
+                    />
+                  );
+                })}
               </>
             ) : (
-              q.options.map(([letter, text]) => (
-                <OptionRow
-                  key={letter}
-                  letter={letter}
-                  text={text}
-                  selected={answers[q.key]?.includes(letter)}
-                  onClick={() => pick(letter)}
-                />
-              ))
+              q.options.map(([letter, text]) => {
+                const selected = curPicked.includes(letter);
+                const state =
+                  isRevealed && curRight
+                    ? curRight.includes(letter)
+                      ? "right"
+                      : selected
+                        ? "wrong"
+                        : undefined
+                    : undefined;
+                return (
+                  <OptionRow
+                    key={letter}
+                    letter={letter}
+                    text={text}
+                    selected={selected}
+                    state={state}
+                    onClick={() => pick(letter)}
+                  />
+                );
+              })
             )}
           </div>
+
+          {isWrongInstant && !isRevealed && (
+            <div className="flex items-center gap-3 mt-3">
+              {q.type === "multi" && (
+                <Btn primary onClick={() => revealKey(q.key)} disabled={curPicked.length === 0}>
+                  确认答案
+                </Btn>
+              )}
+              <Ghost onClick={() => revealKey(q.key)}>直接看答案</Ghost>
+            </div>
+          )}
+
+          {isWrongInstant && isRevealed && resolvedActiveQ && (
+            <WrongFeedback
+              q={{ ...resolvedActiveQ, answer: curRight }}
+              picked={curPicked}
+              ok={curOk}
+              onOpenLesson={onOpenLesson}
+            />
+          )}
 
           <div className="flex-1" />
           <div className="hidden lg:flex items-center justify-between pt-3">
@@ -348,7 +510,7 @@ export default function TheoryExam({
         <Btn className="!px-2 !justify-center" primary onClick={() => jump(Math.min(paper.length - 1, cur + 1))} disabled={cur === paper.length - 1}>
           下一题
         </Btn>
-        <Btn className="!px-2 !justify-center" primary onClick={() => setFinished(true)}>
+        <Btn className="!px-2 !justify-center" primary onClick={finish}>
           交卷
         </Btn>
       </div>
@@ -356,22 +518,52 @@ export default function TheoryExam({
   );
 }
 
-function JudgeRow({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
+function JudgeRow({
+  label,
+  selected,
+  onClick,
+  state,
+}: {
+  label: string;
+  selected: boolean;
+  onClick: () => void;
+  state?: "right" | "wrong";
+}) {
+  const rowCls =
+    state === "right"
+      ? "bg-ok-soft border-ok"
+      : state === "wrong"
+        ? "bg-bad-soft border-bad"
+        : selected
+          ? "bg-accent-soft border-accent"
+          : "bg-surface border-line hover:border-ink3";
+  const badgeCls =
+    state === "right"
+      ? "bg-ok text-white"
+      : state === "wrong"
+        ? "bg-bad text-white"
+        : selected
+          ? "bg-accent text-white"
+          : "bg-surface2 text-ink2";
+  const textCls =
+    state === "right"
+      ? "text-ink1 font-medium"
+      : state === "wrong"
+        ? "text-ink1"
+        : selected
+          ? "text-accent-deep font-medium"
+          : "text-ink1";
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-3 px-4 py-3 rounded-[10px] border text-left transition-colors ${
-        selected ? "bg-accent-soft border-accent" : "bg-surface border-line hover:border-ink3"
-      }`}
+      className={`flex items-center gap-3 px-4 py-3 rounded-[10px] border text-left transition-colors ${rowCls}`}
     >
-      <span
-        className={`w-[26px] h-[26px] rounded-full flex items-center justify-center text-xs ${
-          selected ? "bg-accent text-white" : "bg-surface2 text-ink2"
-        }`}
-      >
-        {selected ? "✓" : "?"}
+      <span className={`w-[26px] h-[26px] rounded-full flex items-center justify-center text-xs ${badgeCls}`}>
+        {state === "right" ? "✓" : state === "wrong" ? "×" : selected ? "✓" : "?"}
       </span>
-      <span className={`text-sm ${selected ? "text-accent-deep font-medium" : "text-ink1"}`}>{label}</span>
+      <span className={`text-sm ${textCls}`}>{label}</span>
+      {state === "right" && <CircleCheck size={15} className="ml-auto text-ok shrink-0" />}
+      {state === "wrong" && <CircleX size={15} className="ml-auto text-bad shrink-0" />}
     </button>
   );
 }
@@ -512,6 +704,8 @@ function ResultScreen({
   mode,
   again,
   marked,
+  reviewFilter,
+  onReviewFilterChange,
   onOpenLesson,
   onHome,
 }: {
@@ -522,6 +716,8 @@ function ResultScreen({
   mode: Mode;
   again: () => void;
   marked: Set<string>;
+  reviewFilter: ReviewFilter;
+  onReviewFilterChange: (f: ReviewFilter) => void;
   onOpenLesson?: (code: string) => void;
   onHome?: () => void;
 }) {
@@ -567,8 +763,9 @@ function ResultScreen({
   );
 
   useEffect(() => {
-    if (savedRef.current) return; // StrictMode 下 effect 跑两次，避免重复记录成绩
+    if (savedRef.current || useExamSession.getState().saved) return; // StrictMode 双跑 & 切页返回均避免重复记录成绩
     savedRef.current = true;
+    useExamSession.getState().markSaved();
     // 刷题统计：官方卷 190 题不属于 900 题库不计入；错题卷只计 j/s/m 题库题
     const theoryKeys =
       mode === "official"
@@ -625,12 +822,17 @@ function ResultScreen({
           再来一场
         </Btn>
         {/* 深链接（?page=exam&paper=official）下 reload 会重新进考试，回到无参数路径才是真的“返回首页” */}
-        <Btn onClick={() => (onHome ? onHome() : location.assign(location.pathname))}>返回首页</Btn>
+        <Btn onClick={onHome}>返回首页</Btn>
         <span className="max-lg:basis-full text-[11px] text-ink3">本场逐题数据已保存，之后可在「成绩错题 → 模拟考记录」随时回看</span>
       </div>
 
       <Card className="mt-5">
-        <ExamReview items={reviewItems} onOpenLesson={onOpenLesson} />
+        <ExamReview
+          items={reviewItems}
+          filter={reviewFilter}
+          onFilterChange={onReviewFilterChange}
+          onOpenLesson={onOpenLesson}
+        />
       </Card>
     </div>
   );
@@ -657,10 +859,6 @@ function Stat({ label, value }: { label: string; value: string }) {
       <div className="text-2xl font-bold text-ink1 mt-2">{value}</div>
     </Card>
   );
-}
-
-function totalSeconds(c: { j: number; s: number; m: number; mode: Mode }) {
-  return c.mode === "official" ? 90 * 60 : Math.round((c.j + c.s + c.m) * 90 * 60 / 190);
 }
 
 function fmt(s: number) {

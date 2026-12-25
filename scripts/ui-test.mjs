@@ -470,6 +470,9 @@ async function launchBrowser() {
     await fb.waitFor({ state: "visible", timeout: 4000 });
     const fbText = await fb.innerText();
     assert.ok(fbText.includes("回答正确") && fbText.includes("正确答案"), `即刻解析框应展示回答正确与正确答案，实际：${fbText}`);
+    // 反馈框里的解析：有逐题解析的题放解析面板（900 题都有），没有时才退回讲义出处句
+    assert.equal(await fb.getByTestId("explain-panel").count(), 1, "即刻出答案的反馈框应带逐题解析");
+    await noScroll("展开即刻解析");
     const lessonBtn = fb.getByRole("button", { name: "去看讲义" });
     if ((await lessonBtn.count()) > 0) {
       await lessonBtn.click();
@@ -519,6 +522,15 @@ async function launchBrowser() {
   await step("T11 模考体验：倒计时递减→自动下一题(末题不越界)→切页保活→去看讲义返回", async () => {
     const histBefore = (await store()).history?.length ?? 0;
     await nav("模拟考试").click();
+    // 上一个场景（T8）的错题卷交卷后成绩页留在会话里（切页保活），切回来恢复的是成绩页而不是开考首页：
+    // 先从成绩页「返回首页」退场（清掉会话，不新增历史），再进来才是开考首页
+    const backHome = page.getByRole("button", { name: "返回首页" });
+    await Promise.race([see("理论模拟考试").catch(() => {}), backHome.waitFor({ timeout: 6000 }).catch(() => {})]);
+    if (await backHome.isVisible()) {
+      await backHome.click();
+      await see("备考总览");
+      await nav("模拟考试").click();
+    }
     await see("理论模拟考试");
     await page.locator("div.cursor-pointer").nth(3).getByRole("button", { name: "开始考试", exact: true }).click();
     await see("第 1 / 45 题");

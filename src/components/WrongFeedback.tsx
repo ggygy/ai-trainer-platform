@@ -1,5 +1,7 @@
-// 错题重练「即刻出答案」反馈框：展示对错结论、正确答案、来源、解析出处/章节要点及「去看讲义」入口
+// 错题重练「即刻出答案」反馈框：展示对错结论、正确答案、来源、解析及「去看讲义」入口。
+// 解析优先用逐题的解析面板（theoryExplain.json）；这题没有逐题解析时退回讲义【易考点】的出处句，再没有就列章节要点。
 import { BookOpen, CircleCheck, CircleX } from "lucide-react";
+import ExplainPanel from "./AnswerExplain";
 import { Ghost } from "./ui";
 import { chapterKeyPoints, questionExcerpt, srcLabel, type ResolvedQ } from "../lib/questions";
 
@@ -15,8 +17,8 @@ export default function WrongFeedback({
   onOpenLesson?: (code: string) => void;
 }) {
   const answered = picked.length > 0;
-  const excerpt = questionExcerpt(q);
-  const keyPoints = !excerpt && q.chapter ? chapterKeyPoints(q.chapter.code).slice(0, 3) : [];
+  const excerpt = q.explain ? undefined : questionExcerpt(q);
+  const keyPoints = !q.explain && !excerpt && q.chapter ? chapterKeyPoints(q.chapter.code).slice(0, 3) : [];
 
   const boxCls = !answered
     ? "border-line bg-surface2"
@@ -65,7 +67,9 @@ export default function WrongFeedback({
         <span className="text-ink3">· {srcLabel(q)}</span>
       </div>
 
-      {excerpt ? (
+      {q.explain ? (
+        <ExplainPanel ex={q.explain} type={q.type} options={q.options} answer={q.answer ?? null} />
+      ) : excerpt ? (
         <div className="rounded-[10px] bg-surface/80 border border-line/70 px-3 py-2.5">
           <div className="text-[11px] font-semibold text-accent-deep mb-1">考点解析（讲义【易考点】出处）</div>
           <div className="text-xs leading-relaxed text-ink1 selectable break-words">{excerpt.excerpt}</div>

@@ -17,7 +17,7 @@ source ~/.cargo/env && export PATH="$HOME/.nvm/versions/node/v22.12.0/bin:$PATH"
 npm run dev            # 仅前端（vite，端口 1420，浏览器可用，Tauri API 走 mock）
 npm run tauri dev      # 完整桌面应用（首次编译较慢，rsproxy 镜像已配置在 ~/.cargo/config.toml）
 npm run build          # tsc（严格模式）+ vite 生产构建 —— 交付前必跑
-npm run test:ui        # playwright-core + 系统 Edge 无头 E2E（10 场景，需 vite dev 已在 1420 运行；T5 含实操核对，T8 含导出 / 导入）
+npm run test:ui        # playwright-core + 系统 Edge 无头 E2E（11 场景，需 vite dev 已在 1420 运行；T5 含实操核对，T8 含导出 / 导入，T11 模考体验）
 npm run test:full      # 全真模考完整回归：导入答案→官方卷 190 题全答→判分 100→落库（同样需 vite dev）
 npm run grade -- <文件>  # 实操答案离线核对：.ipynb / Jupyter 导出的 HTML / 简答 .txt / 桌面版导出的 JSON（--help 看全部选项）
 npm run test:grade     # 实操核对逻辑的自动检查（162 项，含学习数据导入导出、语法高亮的分词、空位输入的按键规则、题目背景与参考答案的排版；纯静态，-- --run 另在本机环境实跑 1.1.1 的两个样例）
@@ -86,6 +86,8 @@ src/
                          # py-tokens.tsx 把分词结果拆成带颜色的片段（代码格、空位镜像、输入条、参考答案共用）
                          # AnswerExplain 理论题解析：ExplainPanel 面板（解析 + 逐项分析）与 ExplainToggle 开关，理论学习页 / 答题回顾 / 错题本共用——
                          #   学习页答完即展开（不放开关）；答题回顾默认展开答错 / 未答的题、答对的收起，顶部可一键全部展开 / 收起；测试标识 explain-panel / explain-toggle
+                         # WrongFeedback 错题重练「即刻出答案」的反馈框：结论 + 你的答案 / 正确答案 + 解析 +「去看讲义」；
+                         #   有逐题解析的题直接放 ExplainPanel，没有时退回讲义【易考点】的出处句，再没有就列章节要点；测试标识 wrong-feedback
     practical/           # 实操页的核对卡片：ShortAnswerCheck 要点核对（含 AnswerPrompt 答题卷要求）、OutlineFill 填空、NotebookImportCheck 导入 .ipynb / HTML、DatasetTable 数据集（按需加载，失败时给提示和重试）、check-ui 共用小件
                          # QuestionBackground 题目背景（桌面版与网页版共用）：默认只露出开头 4 行、底部渐隐，量出来放不下才给「展开全文」；内容按 lib/practical/background.ts 排版
                          # ReferenceAnswer 参考答案（桌面版与网页版共用）：整张卡片，默认收起（?ref=1 展开右上角的开关），展开后正文用正文字体、代码块上色，没有框内滚动；
@@ -294,7 +296,7 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
 
 1. `npm run build` 通过（tsc 严格 + vite）。
 2. Rust 有改动时 `cargo check` 零警告。
-3. `npm run dev` 起服务后 `npm run test:ui` 10/10 通过、无页面 JS 报错（脚本会自动输出失败截图到 /tmp）。
+3. `npm run dev` 起服务后 `npm run test:ui` 11/11 通过、无页面 JS 报错（脚本会自动输出失败截图到 /tmp）。
 4. 数据文件（src/data/*.json）改动时，抽查界面渲染 + 相关测试场景；`theoryExplain.json` 另跑 `node scripts/explain-merge.mjs --check`（900/900、无非法）。
 5. 改了实操核对（`src/lib/notebook/`、`src/lib/shortanswer/`、`src/lib/practical/`、`scripts/practical/`）后 `npm run test:grade` 全过；
    核对项或实跑基线改了要重跑 `build-expected.ts`（它自带「每条核对项在基线上通过」的自检）。

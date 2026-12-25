@@ -46,6 +46,8 @@ src/
     theory.json          # 理论 900 题 {judge[300], single[300], multi[300]}；single/multi options 为 [字母,文本] 对
     mock190.json         # 官方模拟卷 190 题（第5部分），含官方答案；options 是纯文本数组（字母按序号生成）
     aiAnswers.json       # AI 生成的 900 题参考答案 {a: 答案, c: high|medium|low 置信度}
+    theoryExplain.json   # 理论 900 题的解析 {why: 解析正文, opts?: 逐项分析（字母→一句）}，AI 生成、只做展示不参与判分
+                         #   （scripts/explain-prep.mjs 分批 → 子代理撰写 → explain-merge.mjs 校验合并；--check 校验已入库的文件）
     practicalAnswers.json# 实操 40 题官方参考答案，键 "2.2.1"；3.2.5 的代码取自官方题干，第（2）部分官方未给
     content.ts           # 题组/依赖清单/考试信息/文案常量；理论学习树与课程由下列三个文件组装
     syllabus.json        # 官方《认定要素细目表》：5 大项/21 章节/300 细目点带分值（scripts/build-syllabus.mjs 生成）
@@ -63,7 +65,8 @@ src/
                          # practicalCodeFills（代码作答器的填写内容）与 assetBases（资源根地址）只有网页版用，桌面版旧数据里没有，所以是可选字段
     backup.ts            # 学习数据的导出 / 导入（成绩报告页）：parseBackup 读文件、mergeBackup 并进现有数据（不清空）
     answers.ts           # 答案源合并：用户导入 > AI 参考（refAnswer，纯函数）
-    questions.ts         # 按错题 key（j/s/m/oj/os/om+序号）反查题干/选项/答案/考点（答题回顾与错题展开共用）
+    explain.ts           # 理论题解析的取数：explainOf（题型 + 题库题号）、remapOpts（官方卷题的选项顺序与题库不同时，按选项文本换字母）
+    questions.ts         # 按错题 key（j/s/m/oj/os/om+序号）反查题干/选项/答案/考点/解析（答题回顾与错题展开共用）
     updater.ts           # 应用内更新封装（plugin-updater）：检查/下载进度/重启；APP_VERSION 取自 package.json
     text.ts              # 文本归一化（norm / plain），题库比对与实操核对共用
     highlight.ts         # Python 语法高亮的分词（纯函数，桌面版不引用）：tokenizePython 整篇分词（关键字 / 字符串与数值 / 注释 / 函数名，偏移是 UTF-16 下标），
@@ -81,6 +84,8 @@ src/
                          # 共享页面是手机优先 + lg:（≥1024px）电脑布局；Dashboard / Guide / PracticalTrain 带 web 可选属性，网页版里隐藏本机环境相关入口
   components/            # ui.tsx 基础件、exam-ui.tsx 考试件、ExamReview 答题回顾（考后逐题对照/错题展开/场次回看共用）、Sidebar（底部含检查更新入口）、UpdateModal 更新弹窗、
                          # py-tokens.tsx 把分词结果拆成带颜色的片段（代码格、空位镜像、输入条、参考答案共用）
+                         # AnswerExplain 理论题解析：ExplainPanel 面板（解析 + 逐项分析）与 ExplainToggle 开关，理论学习页 / 答题回顾 / 错题本共用——
+                         #   学习页答完即展开（不放开关）；答题回顾默认展开答错 / 未答的题、答对的收起，顶部可一键全部展开 / 收起；测试标识 explain-panel / explain-toggle
     practical/           # 实操页的核对卡片：ShortAnswerCheck 要点核对（含 AnswerPrompt 答题卷要求）、OutlineFill 填空、NotebookImportCheck 导入 .ipynb / HTML、DatasetTable 数据集（按需加载，失败时给提示和重试）、check-ui 共用小件
                          # QuestionBackground 题目背景（桌面版与网页版共用）：默认只露出开头 4 行、底部渐隐，量出来放不下才给「展开全文」；内容按 lib/practical/background.ts 排版
                          # ReferenceAnswer 参考答案（桌面版与网页版共用）：整张卡片，默认收起（?ref=1 展开右上角的开关），展开后正文用正文字体、代码块上色，没有框内滚动；
@@ -91,6 +96,10 @@ src-tauri/src/commands/  # mod.rs 平台原语（shell_command：mac=zsh 登录�
                          # jupyter.rs 子进程起停（端口 8889，stderr 流式解析 token；win 停止用 taskkill /T 杀进程树）
 scripts/ui-test.mjs      # E2E 测试（选择器若因 UI 改动失效需同步更新）
 scripts/mock-full.mjs    # 全真模考完整回归（190 题全卷）
+scripts/explain-prep.mjs     # 理论题解析分批：900 题按章节切块（每批 ≤64 题）导出到 /tmp/atp-explain/in/，每批带本章讲义与官方细目点；撰写规范在脚本里的 PROMPT
+scripts/explain-merge.mjs    # 解析合并：校验 /tmp/atp-explain/out/batch-*.json 后写入 src/data/theoryExplain.json（缺漏 / 非法 / doubt 逐条打印）；--check 只校验已入库的文件
+scripts/explain-check.mjs    # 撰写子代理的自检（node scripts/explain-check.mjs <批号>）：口径同 merge，规范里的软要求作为提醒
+scripts/explain-overrides.json # 解析的人工修订（合并时最后生效）：子代理标 doubt 的题按现行参考答案理顺；改不改答案另行决定
 scripts/grade-practical.ts      # 实操答案离线核对 CLI（--run 用应用环境实跑并核对输出）
 scripts/practical/              # 规格生成脚本（build-*.ts/py）、人工维护的覆盖项（*-overrides.json、expected-checks.json）、run-notebook.py、grade-fixtures.ts
 scripts/fixtures/               # 核对逻辑的夹具（来源与预期见其中 README.md）
@@ -157,6 +166,13 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
 - 实操核对：简答只按参考答案里写明的官方口径估分，没写口径的只统计覆盖了几条；换了说法的由本人手动改判，参考原文始终可展开。
   3.2.5 第（2）部分官方没给参考答案，要点清单里那一栏标了 `unofficial`。4.x 填空各空的句式几乎一样，
   靠「区分词」区分，答案里一个区分词都没有时至多算「可能已覆盖」。判分逻辑不 import JSON，规格数据只从 `lib/practical/specs.ts` 取。
+- 理论解析（`theoryExplain.json`）是 AI 生成的，界面标「AI 生成，仅供参考」，只做展示、不参与判分（判分仍只看 `refAnswer`）。官方卷 190 题不单独存，
+  按归一化题干反查到题库题号后取（`questions.ts`）。解析里点到的答案字母必须与参考答案一致、不能用 Markdown / 换行（`explain-merge.mjs` 校验）；
+  撰写子代理标了 doubt 的题只在合并时列出来，不自动改 `aiAnswers.json`，由人定夺。
+- **题库的判断 / 单选 / 多选按题号对齐，同号是同一考点**（如 judge#137 / single#137 / multi#137 都考数据白化）。官方卷 190 题只落在判断与单选里，
+  所以某道多选题的答案拿不准时，先看同号（或同题干）的单选题是不是官方卷题、官方答案是什么：第三轮复核改的两道多选（#294 ABCD→ABC、#137 B→D）
+  都是官方单选题给的硬证据，来历记在 `aiAnswers.json` 的 `meta.review3Note`。反过来，单选题干是否定式（「不是」「不包括」）时它的「干扰项」其实就是
+  正确项，拿它去核多选答案会误报。改答案要一并改解析（`scripts/explain-overrides.json`）和讲义里写到该答案的句子（`lessons.json`，第二轮复核改答案时漏了这一步）。
 
 ## 约定与坑
 
@@ -172,6 +188,9 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
 - UI 文案全部中文；数字用等宽字体（font-mono）。
 - 深链接参数是正式功能，改动页面初始状态逻辑时保持兼容。
 - 浏览器 mock 与 Tauri 真机行为有差异（安装/Jupyter 是假数据）；涉及 Rust 命令的改动需在 `npm run tauri dev` 真机里人工验证。
+- **两个 dev 服务不要同时起**：桌面版（`npm run dev`）和网页版（`npm run dev:web`）共用 `node_modules/.vite` 这份依赖缓存，后起的会把先起的顶掉，
+  先起的那个页面上依赖请求全变成 `504 (Outdated Optimize Dep)`，E2E 整套全挂（2026-12-25 实测 0/10，停掉另一个、单独重起后 10/10）。
+  `test:ui` / `test:full` 与 `test:web` 分别起各自的服务跑，跑完一个再起下一个。
 - **实操页加卡片**：核对卡片（`components/practical/`）都挂在同一处，不是对应题型的要自己返回 null，否则别的题也会渲染出空卡片。
   同一父节点下的 key 不能重复（切题时靠 key 重置内部状态，所以 key 带种类前缀）。E2E 的 T5 用
   `page.locator("textarea")` / `page.locator("select").first()` 定位简答区和切题下拉，实操页上不要再加 `<textarea>`；
@@ -276,7 +295,7 @@ web/                     # 纯网页版（第二个构建目标，不带 Tauri �
 1. `npm run build` 通过（tsc 严格 + vite）。
 2. Rust 有改动时 `cargo check` 零警告。
 3. `npm run dev` 起服务后 `npm run test:ui` 10/10 通过、无页面 JS 报错（脚本会自动输出失败截图到 /tmp）。
-4. 数据文件（src/data/*.json）改动时，抽查界面渲染 + 相关测试场景。
+4. 数据文件（src/data/*.json）改动时，抽查界面渲染 + 相关测试场景；`theoryExplain.json` 另跑 `node scripts/explain-merge.mjs --check`（900/900、无非法）。
 5. 改了实操核对（`src/lib/notebook/`、`src/lib/shortanswer/`、`src/lib/practical/`、`scripts/practical/`）后 `npm run test:grade` 全过；
    核对项或实跑基线改了要重跑 `build-expected.ts`（它自带「每条核对项在基线上通过」的自检）。
 6. 动了共享页面（`src/pages/`、`src/components/`）或网页版（`web/`）：`npm run build:web` 通过；`npm run dev:web` 起服务后

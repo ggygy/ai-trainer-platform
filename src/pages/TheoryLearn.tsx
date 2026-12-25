@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleX, ListTree, Sparkles, X } from "lucide-react";
 import { Card, Badge, Btn, Chip, Ghost, PageHead } from "../components/ui";
+import ExplainPanel from "../components/AnswerExplain";
 import { KNOWLEDGE_TREE, LESSONS, LESSON_SOURCE_NOTE, SYLLABUS, lessonQuiz, type Lesson, type QuizQuestion } from "../data/content";
 import theory from "../data/theory.json";
 import quizLinksRaw from "../data/quizLessons.json";
 import { aiKey } from "../lib/answers";
+import { explainOf } from "../lib/explain";
+import { srcLabel } from "../lib/questions";
 import { useStore } from "../lib/store";
 import type { PageId } from "../components/Sidebar";
 
@@ -382,9 +385,13 @@ function QuizCard({
   onShowPoint: () => void;
 }) {
   const right = aiKey[type][String(item.id)]?.a;
+  const conf = aiKey[type][String(item.id)]?.c;
+  const ex = explainOf(type, item.id);
   // 判断题映射成 √/× 两个「选项」；单选/多选用题库自带选项
   const options: [string, string][] =
     type === "judge" ? ([["√", "正确"], ["×", "错误"]] as [string, string][]) : (item.options ?? []);
+  // 单选题的答案行带上选项原文，省得回头对字母
+  const answerText = type === "single" ? options.find(([l]) => l === right)?.[1] : undefined;
   const revealed = type === "multi" ? !!qState.submitted : qState.picked != null;
   const isRight = (letter: string) => (type === "multi" ? !!right?.includes(letter) : right === letter);
   const keyOf = (x: QuizQuestion) => `${x.type[0]}${x.id}`;
@@ -508,13 +515,21 @@ function QuizCard({
         </div>
       )}
       {revealed && (
-        <div className="mt-3 text-xs text-ink2">
-          正确答案：<b className="text-ok">{right}</b>
-          {(type === "multi" ? (qState.pickedMulti ?? []).join("") !== right : qState.picked !== right) && (
-            <span className="text-bad"> · 本题已自动加入错题强化（可点「下一题」继续）</span>
-          )}
-          <span className="text-ink3"> · 点「查看本题考点」回看对应讲义</span>
-        </div>
+        <>
+          <div className="mt-3 text-xs text-ink2 flex items-center gap-1.5 flex-wrap">
+            <span>
+              正确答案：<b className="text-ok">{right}</b>
+            </span>
+            {answerText && <span className="text-ink1">· {answerText}</span>}
+            <span className="text-ink3">· {srcLabel({ src: "ai", conf })}</span>
+            {(type === "multi" ? (qState.pickedMulti ?? []).join("") !== right : qState.picked !== right) && (
+              <span className="text-bad">· 本题已自动加入错题强化（可点「下一题」继续）</span>
+            )}
+            <span className="text-ink3">· 点「查看本题考点」回看对应讲义</span>
+          </div>
+          {/* 答完即展开解析；这题还没有解析时只留上面的答案行 */}
+          {ex && <ExplainPanel className="mt-2" ex={ex} type={type} options={options} answer={right ?? null} />}
+        </>
       )}
       <div className="mt-3 text-[11px] text-ink3 flex items-center gap-1.5">
         <BookOpen size={12} />

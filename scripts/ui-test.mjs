@@ -166,6 +166,16 @@ async function launchBrowser() {
     assert.equal(d.correct, expectCorrect, `答对数应与官方答案比对一致：期望 ${expectCorrect}，实际 ${d.correct}`);
     // 答题回顾筛选：「答错 N」只显示答错的题，且逐题块展示正确答案与来源
     await see("答题回顾");
+    // 解析：答错 / 未答的默认展开，答对的收起；顶部开关全部展开 / 收起；单题开关也能单独展开（官方卷 190 题都有解析）
+    assert.equal(await page.getByTestId("explain-toggle").count(), 190, "官方卷每题都应有解析开关");
+    assert.equal(await page.getByTestId("explain-panel").count(), 190 - expectCorrect, "默认只展开答错 / 未答的题");
+    assert.equal(await page.locator("#rv-os1").getByTestId("explain-toggle").getAttribute("aria-expanded"), "false", "答对的题默认收起");
+    await page.getByRole("button", { name: "展开全部解析" }).click();
+    assert.equal(await page.getByTestId("explain-panel").count(), 190, "「展开全部解析」后应全部展开");
+    await page.getByRole("button", { name: "收起全部解析" }).click();
+    assert.equal(await page.getByTestId("explain-panel").count(), 0, "「收起全部解析」后应全部收起");
+    await page.locator("#rv-oj1").getByTestId("explain-toggle").click();
+    assert.equal(await page.locator("#rv-oj1").getByTestId("explain-panel").count(), 1, "单题开关应能展开");
     const wrongN = 2 - expectCorrect;
     await page.getByRole("button", { name: `答错 ${wrongN}`, exact: true }).click();
     assert.equal(await page.locator('[id^="rv-"]').count(), wrongN, `筛选「答错」后应只显示 ${wrongN} 题`);
@@ -325,6 +335,11 @@ async function launchBrowser() {
     // 第 1 题单选 s70：点最后一个选项按钮判分
     await card.locator("button").last().click();
     await see("正确答案");
+    // 解析：答完即展开（学习页不放开关），单选题带逐项分析，整页不滚动
+    assert.equal(await card.getByTestId("explain-panel").count(), 1, "答完应展开解析");
+    assert.ok((await card.getByTestId("explain-panel").innerText()).includes("逐项分析"), "单选题的解析应带逐项分析");
+    assert.equal(await card.getByTestId("explain-toggle").count(), 0, "学习页的解析答完即展开，不应有开关");
+    await noScroll("展开解析");
     await page.getByRole("button", { name: "标记已掌握" }).click();
     await page.waitForTimeout(200);
     let s = await store();
@@ -335,12 +350,14 @@ async function launchBrowser() {
     await see("例题 2/41");
     await page.getByRole("button", { name: "正确" }).click();
     await see("正确答案");
+    assert.ok(!(await card.getByTestId("explain-panel").innerText()).includes("逐项分析"), "判断题的解析没有逐项分析");
     // 第 3 题多选 m70：勾选一个选项后提交
     await page.getByRole("button", { name: "下一题" }).click();
     await see("例题 3/41");
     await card.locator("button").filter({ hasText: /^A/ }).first().click(); // 勾选选项 A
     await page.getByRole("button", { name: "提交答案" }).click();
     await see("正确答案");
+    assert.equal(await card.getByTestId("explain-panel").locator("li").count(), 5, "多选题的逐项分析应每项都有");
     // 第 4 题起继续轮换
     await page.getByRole("button", { name: "下一题" }).click();
     await see("例题 4/41");
@@ -387,6 +404,10 @@ async function launchBrowser() {
     await page.getByRole("button", { name: /错 \d+ 次/ }).first().click();
     await see("正确答案");
     assert.equal(await page.locator('[id^="rv-"]').count(), 1, "展开一条错题应渲染一个题目详情块");
+    // 错题本展开即带解析（默认展开），开关能收起
+    assert.equal(await page.locator('[id^="rv-"]').getByTestId("explain-panel").count(), 1, "错题本展开后应显示解析");
+    await page.locator('[id^="rv-"]').getByTestId("explain-toggle").click();
+    assert.equal(await page.getByTestId("explain-panel").count(), 0, "点开关应能收起解析");
     await page.getByRole("button", { name: /错 \d+ 次/ }).first().click(); // 再点收起
     await page.waitForTimeout(150);
     assert.equal(await page.locator('[id^="rv-"]').count(), 0, "收起后详情块应消失");

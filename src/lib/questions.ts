@@ -5,6 +5,7 @@ import theory from "../data/theory.json";
 import quizLessonsRaw from "../data/quizLessons.json";
 import { LESSONS, QUESTION_TAGS } from "../data/content";
 import { officialPaper, refAnswer, type Conf } from "./answers";
+import { explainOf, remapOpts, type Explanation } from "./explain";
 import type { Store } from "./api";
 import { norm } from "./text";
 
@@ -39,6 +40,8 @@ export type ResolvedQ = {
   src: "official" | "user" | "ai" | null;
   conf?: Conf;
   chapter?: { code: string; title: string };
+  /** AI 生成的解析与逐项分析（只做展示）；没有解析时为 undefined */
+  explain?: Explanation;
 };
 
 export function parseKey(key: string): { type: QType; id: number; official: boolean } | null {
@@ -93,6 +96,16 @@ function bankIdByStem(type: QType, stem: string): number | undefined {
   return stemIndex.get(`${type}|${norm(stem)}`);
 }
 
+// 官方卷题的解析同样靠题干反查到题库题号；选项顺序若与题库不同，逐项分析跟着换字母
+function officialExplain(type: QType, stem: string, options: [string, string][]): Explanation | undefined {
+  const bankId = bankIdByStem(type, stem);
+  if (bankId === undefined) return undefined;
+  const ex = explainOf(type, bankId);
+  if (!ex || type === "judge") return ex;
+  const bankQ = bank[type].find((x) => x.id === bankId);
+  return bankQ ? remapOpts(ex, bankQ.options, options) : undefined;
+}
+
 export function resolveQuestion(store: Store, key: string): ResolvedQ | null {
   const p = parseKey(key);
   if (!p) return null;
@@ -104,16 +117,18 @@ export function resolveQuestion(store: Store, key: string): ResolvedQ | null {
       const q = officialPaper.judge.find((x) => x.n === id);
       if (!q) return null;
       const bankId = bankIdByStem(type, q.stem);
-      return { key, type, id, official, stem: q.stem, options: JUDGE_OPTIONS, answer: q.answer, src: "official", chapter: bankId === undefined ? undefined : chapterOf(type, bankId) };
+      const opts: [string, string][] = JUDGE_OPTIONS;
+      return { key, type, id, official, stem: q.stem, options: opts, answer: q.answer, src: "official", chapter: bankId === undefined ? undefined : chapterOf(type, bankId), explain: officialExplain(type, q.stem, opts) };
     }
     const q = (type === "single" ? officialPaper.single : officialPaper.multi).find((x) => x.n === id);
     if (!q) return null;
     const bankId = bankIdByStem(type, q.stem);
-    return { key, type, id, official, stem: q.stem, options: letters(q.options), answer: q.answer, src: "official", chapter: bankId === undefined ? undefined : chapterOf(type, bankId) };
+    const opts = letters(q.options);
+    return { key, type, id, official, stem: q.stem, options: opts, answer: q.answer, src: "official", chapter: bankId === undefined ? undefined : chapterOf(type, bankId), explain: officialExplain(type, q.stem, opts) };
   }
 
   const ref = refAnswer(store, type, id);
-  const base = { key, type, id, official, answer: ref?.a ?? null, src: ref?.src ?? null, conf: ref && "conf" in ref ? ref.conf : undefined, chapter: chapterOf(type, id) };
+  const base = { key, type, id, official, answer: ref?.a ?? null, src: ref?.src ?? null, conf: ref && "conf" in ref ? ref.conf : undefined, chapter: chapterOf(type, id), explain: explainOf(type, id) };
   if (type === "judge") {
     const q = bank.judge.find((x) => x.id === id);
     return q ? { ...base, stem: q.stem, options: JUDGE_OPTIONS } : null;

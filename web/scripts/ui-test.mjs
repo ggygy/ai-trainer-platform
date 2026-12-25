@@ -171,6 +171,15 @@ async function run() {
       await page.getByRole("button", { name: "交卷" }).click();
       await see("考试结束");
       await see("官方答案判定");
+      await see("答题回顾");
+      // 解析：默认只展开答错 / 未答的题（oj1 答错、os1 答对、其余未答），顶部开关全部展开 / 收起；190 块都展开时页面也不出滚动条
+      assert.equal(await page.getByTestId("explain-toggle").count(), 190, "官方卷每题都应有解析开关");
+      assert.equal(await page.getByTestId("explain-panel").count(), 189, "默认只展开答错 / 未答的题");
+      await page.getByRole("button", { name: "展开全部解析" }).click();
+      assert.equal(await page.getByTestId("explain-panel").count(), 190, "「展开全部解析」后应全部展开");
+      await noScroll("全部展开解析");
+      await page.getByRole("button", { name: "收起全部解析" }).click();
+      assert.equal(await page.getByTestId("explain-panel").count(), 0, "「收起全部解析」后应全部收起");
       assert.equal((await store()).history?.length, 2, `官方卷应记 1 次历史，实际累计 ${(await store()).history?.length}`);
       await page.getByRole("button", { name: "返回首页" }).click();
       await see("备考总览");
@@ -384,6 +393,7 @@ async function run() {
           .then(() => true, () => false);
       }
       assert.ok(found, `展开 ${n} 条错题都没找到「去看讲义」（题库 900 题里不应有这么多无章节标签的题）`);
+      assert.equal(await page.getByTestId("explain-panel").count(), 1, "错题本展开后应带解析（默认展开）");
       await page.getByRole("button", { name: "去看讲义" }).first().click();
       const code = new URL(page.url()).searchParams.get("chapter");
       assert.ok(code && lessons.lessons[code], `地址栏应带 chapter=章节代码，实际 ${page.url()}`);
@@ -460,7 +470,8 @@ async function run() {
       const card = page.locator("div.bg-surface.border", { hasText: "配套例题" });
       await card.locator("button").last().click();
       await see("正确答案");
-      await noScroll("理论学习");
+      assert.equal(await card.getByTestId("explain-panel").count(), 1, "答完应展开解析");
+      await noScroll("理论学习"); // 含解析面板：手机宽度下长文本不能把滚动容器撑宽
     });
 
     // M3 模考底部操作栏

@@ -1,8 +1,10 @@
 // 答题回顾：一场考试逐题对照（你的答案 vs 参考答案）+ 可筛选答题卡。
 // 交卷页（现场数据）与成绩页（历史 detail 还原）共用；单题块 ReviewQuestion 也给错题本展开复用。
+// 有解析的题在答案行末尾带开关：答错 / 未答的默认展开，答对的收起，顶部可一键全部展开 / 收起。
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, CircleCheck, CircleX } from "lucide-react";
 import { Badge, Chip, Ghost } from "./ui";
+import ExplainPanel, { ExplainToggle } from "./AnswerExplain";
 import { TYPE_LABEL, srcLabel, type ResolvedQ } from "../lib/questions";
 
 export type ReviewItem = { q: ResolvedQ; picked: string[]; ok: boolean; marked?: boolean };
@@ -26,6 +28,17 @@ export default function ExamReview({
     else setLocalFilter(f);
   };
   const [jumpKey, setJumpKey] = useState<string | null>(null);
+  // 解析的展开状态：auto = 答错 / 未答的展开、答对的收起；open / closed 是顶部开关整体设的；
+  // 单题开关改过的记在 explainOverride 里，优先于整体设置
+  const [explainAll, setExplainAll] = useState<"auto" | "open" | "closed">("auto");
+  const [explainOverride, setExplainOverride] = useState<Record<string, boolean>>({});
+  const hasExplain = items.some((it) => it.q.explain);
+  const explainOpen = (it: ReviewItem) =>
+    explainOverride[it.q.key] ?? (explainAll === "open" ? true : explainAll === "closed" ? false : !it.ok);
+  const toggleAll = () => {
+    setExplainOverride({});
+    setExplainAll((v) => (v === "open" ? "closed" : "open"));
+  };
   const rootRef = useRef<HTMLDivElement>(null);
   const counts = useMemo(
     () => ({
@@ -72,6 +85,11 @@ export default function ExamReview({
               {label}
             </Chip>
           ))}
+          {hasExplain && (
+            <Ghost onClick={toggleAll} className="text-xs ml-1.5">
+              {explainAll === "open" ? "收起全部解析" : "展开全部解析"}
+            </Ghost>
+          )}
         </div>
       </div>
 
@@ -113,7 +131,17 @@ export default function ExamReview({
       ) : (
         <div className="flex flex-col gap-3">
           {shown.map((it) => (
-            <ReviewQuestion key={it.q.key} q={it.q} picked={it.picked} ok={it.ok} marked={it.marked} index={items.indexOf(it) + 1} onOpenLesson={onOpenLesson} />
+            <ReviewQuestion
+              key={it.q.key}
+              q={it.q}
+              picked={it.picked}
+              ok={it.ok}
+              marked={it.marked}
+              index={items.indexOf(it) + 1}
+              onOpenLesson={onOpenLesson}
+              explainOpen={it.q.explain ? explainOpen(it) : undefined}
+              onExplainToggle={it.q.explain ? () => setExplainOverride((m) => ({ ...m, [it.q.key]: !explainOpen(it) })) : undefined}
+            />
           ))}
         </div>
       )}
@@ -121,7 +149,10 @@ export default function ExamReview({
   );
 }
 
-/** 单题对照块。传 picked 即考试回顾（含作答状态）；不传则只展示题目与参考答案（错题本详情） */
+/**
+ * 单题对照块。传 picked 即考试回顾（含作答状态）；不传则只展示题目与参考答案（错题本详情）。
+ * 解析的展开由调用方管（explainOpen / onExplainToggle）；不传时自己管：错题本里展开一条就是为了看解析，所以默认展开
+ */
 export function ReviewQuestion({
   q,
   picked,
@@ -129,6 +160,8 @@ export function ReviewQuestion({
   marked,
   index,
   onOpenLesson,
+  explainOpen,
+  onExplainToggle,
 }: {
   q: ResolvedQ;
   picked?: string[];
@@ -136,8 +169,13 @@ export function ReviewQuestion({
   marked?: boolean;
   index?: number;
   onOpenLesson?: (code: string) => void;
+  explainOpen?: boolean;
+  onExplainToggle?: () => void;
 }) {
   const reviewing = picked !== undefined;
+  const [selfOpen, setSelfOpen] = useState(true);
+  const exOpen = explainOpen ?? selfOpen;
+  const onEx = onExplainToggle ?? (() => setSelfOpen((v) => !v));
   const blank = reviewing && picked.length === 0;
   const isRight = (letter: string) => !!q.answer?.includes(letter);
   return (
@@ -193,7 +231,9 @@ export function ReviewQuestion({
         )}
         正确答案：<b className="text-ok">{q.answer ?? "--"}</b>
         <span className="text-ink3">· {srcLabel(q)}</span>
+        {q.explain && <ExplainToggle open={exOpen} onClick={onEx} className="text-xs ml-1" />}
       </div>
+      {q.explain && exOpen && <ExplainPanel className="mt-2.5" ex={q.explain} type={q.type} options={q.options} answer={q.answer} />}
     </div>
   );
 }

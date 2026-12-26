@@ -385,6 +385,66 @@ async function launchBrowser() {
     const wrongKeys = (s.wrongBook ?? []).map((w) => w.id);
     // 错题本键家族：刷题/练习 j|s|m+题库id，官方全真卷 oj|os|om+卷内序号
     assert.ok(wrongKeys.every((k) => /^[ojsm]{1,2}\d+$/.test(k)), `错题本键格式异常，实际 ${JSON.stringify(wrongKeys.slice(0, 8))}…`);
+    // 题型筛选（可多选）：本章 41 题 = 单选 16 / 判断 12 / 多选 13。下面「状态 × 题型」的断言要求错题本里本章只有 m70 做错，
+    // 可 T3 快速刷题的 45 道未答题是随机抽的（最多 20 条进错题本），时不时会落在本章（2026-12-26 实测「只刷错题 2」）——
+    // 所以另开一份干净的学习数据（新的浏览器上下文，localStorage 是空的）来跑，只在本章做错 m70 这一道；本页的数据不动，T8 照常用
+    const fresh = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p2 = await fresh.newPage();
+    p2.on("pageerror", (e) => jsErrors.push("pageerror: " + e.message));
+    p2.on("console", (m) => m.type() === "error" && jsErrors.push("console: " + m.text().slice(0, 160)));
+    try {
+      await p2.goto(BASE + "/", { waitUntil: "networkidle" });
+      const see2 = (text, timeout = 6000) => p2.getByText(text, { exact: false }).first().waitFor({ timeout, state: "visible" });
+      const btn = (name, exact = false) => p2.getByRole("button", { name, exact });
+      const card2 = p2.locator("div.bg-surface.border", { hasText: "配套例题" });
+      const grid = card2.locator("button[title^='单选'], button[title^='判断'], button[title^='多选']");
+      await p2.getByRole("navigation").getByRole("button", { name: "理论学习" }).click();
+      await see2("例题 1/41");
+      // 第 3 题多选 m70：只勾 A 提交 → 做错，是本章唯一的一道错题
+      await btn("下一题").click();
+      await see2("例题 2/41");
+      await btn("下一题").click();
+      await see2("例题 3/41");
+      await card2.locator("button").filter({ hasText: /^A/ }).first().click();
+      await btn("提交答案").click();
+      await see2("正确答案");
+      await card2.locator("button[title^='单选']").first().click(); // 回第 1 题（单选 s70，未做）
+      await see2("例题 1/41");
+      // 只看多选 → 当前题被滤掉，直接落到首道多选 m70；上一题/下一题与答题卡只在多选里走
+      await btn("多选 13", true).click();
+      await see2("例题 3/41");
+      assert.equal(await grid.count(), 13, "只看多选时答题卡应只有 13 格");
+      assert.equal(await card2.locator("button[title^='多选']").count(), 13, "答题卡应全是多选格");
+      await btn("下一题").click();
+      await see2("例题 6/41"); // 下一道多选 m196，跳过中间的单选 s110 / 判断 j194
+      // 再点「单选」叠加成两类；两组 chip 的计数互以对方的选择为范围
+      await btn("单选 16", true).click();
+      assert.equal(await grid.count(), 29, "多选 + 单选应共 29 格");
+      assert.equal(await btn("全部 29", true).count(), 1, "「全部」的计数应是所选题型之和");
+      await btn("上一题").click();
+      await see2("例题 4/41"); // 单选 + 多选池里 m196 的上一题是 s110（跳过判断 j194）
+      // 状态 × 题型叠加：「只刷错题」落到 m70，题型 chip 改按错题计数（单选 0 / 判断 0 / 多选 1）
+      await btn("只刷错题 1", true).click();
+      await see2("例题 3/41");
+      await btn("多选 1", true).click(); // 取消多选，只剩单选 → 空池
+      await see2("单选暂无错题记录。");
+      assert.ok(await btn("下一题").isDisabled(), "空池时「下一题」应禁用");
+      assert.equal(await grid.count(), 0, "空池时不应有答题卡格子");
+      await btn("单选 0", true).click(); // 再取消单选 → 回到「全部题型」
+      await see2("例题 3/41");
+      await btn(/^全部 41/).click(); // 切回全部状态
+      assert.equal(await grid.count(), 41, "还原后答题卡应回到 41 格");
+      // 三种题型全选 = 不筛：归一成「全部题型」高亮
+      for (const name of ["单选 16", "判断 12", "多选 13"]) await btn(name, true).click();
+      assert.equal(await grid.count(), 41, "三种题型全选应等同不筛");
+      assert.ok(await btn("全部题型", true).evaluate((el) => el.classList.contains("bg-accent")), "三种全选后「全部题型」应高亮");
+    } catch (e) {
+      // step 的失败截图拍的是本页；题型筛选跑在另一个页面上，这里补一张
+      await p2.screenshot({ path: "/tmp/atp-impl/fail-7-type-filter.png" }).catch(() => {});
+      throw e;
+    } finally {
+      await fresh.close().catch(() => {});
+    }
   });
 
   // T8 成绩报告：历史场次回看 + 错题本展开看答案 + 导出下载 + 错题重练闭环（答对移出/未答保留）

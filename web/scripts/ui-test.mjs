@@ -471,7 +471,14 @@ async function run() {
       await card.locator("button").last().click();
       await see("正确答案");
       assert.equal(await card.getByTestId("explain-panel").count(), 1, "答完应展开解析");
-      await noScroll("理论学习"); // 含解析面板：手机宽度下长文本不能把滚动容器撑宽
+      // 题型筛选 chip 行：手机宽度下换行显示；点一个有题的题型后答题卡只剩该题型
+      const typeChip = card.getByRole("button", { name: /^(单选|判断|多选) [1-9]\d*$/ }).first();
+      const picked = (await typeChip.innerText()).split(" ")[0];
+      await typeChip.click();
+      const grid = card.locator("button[title^='单选'], button[title^='判断'], button[title^='多选']");
+      assert.ok((await grid.count()) > 0 && (await grid.evaluateAll((els, p) => els.every((el) => el.title.startsWith(p)), picked)), `点「${picked}」后答题卡应只剩该题型`);
+      await page.getByRole("button", { name: "全部题型", exact: true }).click();
+      await noScroll("理论学习"); // 含解析面板 + 两行筛选 chip：手机宽度下长文本不能把滚动容器撑宽
     });
 
     // M3 模考底部操作栏

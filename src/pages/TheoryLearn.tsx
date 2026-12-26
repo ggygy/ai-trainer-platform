@@ -7,7 +7,7 @@ import theory from "../data/theory.json";
 import quizLinksRaw from "../data/quizLessons.json";
 import { aiKey } from "../lib/answers";
 import { explainOf } from "../lib/explain";
-import { srcLabel } from "../lib/questions";
+import { srcLabel, TYPE_LABEL, type QType } from "../lib/questions";
 import { useStore } from "../lib/store";
 import type { PageId } from "../components/Sidebar";
 
@@ -16,7 +16,9 @@ const bank = theory as unknown as {
   single: { id: number; stem: string; options: [string, string][] }[];
   multi: { id: number; stem: string; options: [string, string][] }[];
 };
-const TYPE_LABEL = { judge: "判断", single: "单选", multi: "多选" } as const;
+type StatusFilter = "all" | "undo" | "wrong";
+/** 题型筛选的展示顺序，与例题池的交错顺序一致 */
+const TYPE_ORDER: QType[] = ["single", "judge", "multi"];
 const quizLinks = quizLinksRaw as unknown as {
   entries: Record<"judge" | "single" | "multi", Record<string, { code: string; excerpt: string }>>;
 };
@@ -40,7 +42,8 @@ export default function TheoryLearn({
   const lesson = LESSONS[sel];
   const [quizIdx, setQuizIdx] = useState(0); // 指向本章 quizPool 的绝对下标
   const [answersMap, setAnswersMap] = useState<Record<string, QuizState>>({}); // qKey → 作答快照
-  const [filter, setFilter] = useState<"all" | "undo" | "wrong">("all");
+  const [filter, setFilter] = useState<StatusFilter>("all");
+  const [typeFilter, setTypeFilter] = useState<QType[]>([]); // 题型多选筛选；空 = 全部题型
   const [showPoint, setShowPoint] = useState(false); // 「本题考点」弹层
   const [treeOpen, setTreeOpen] = useState(false); // 手机端目录抽屉（桌面端目录常驻左栏）
 
@@ -49,6 +52,7 @@ export default function TheoryLearn({
       setSel(initial);
       setQuizIdx(0);
       setFilter("all");
+      setTypeFilter([]);
       setShowPoint(false);
     }
   }, [initial]);
@@ -63,13 +67,14 @@ export default function TheoryLearn({
   const wrongSet = new Set(wrongBook.map((w) => w.id));
   const keyOf = (x: QuizQuestion) => `${x.type[0]}${x.id}`;
 
+  // 状态（单选）与题型（多选）两组筛选叠加生效（AND）
+  const passStatus = (x: QuizQuestion, f: StatusFilter) =>
+    f === "undo" ? !doneMap?.[keyOf(x)] : f === "wrong" ? wrongSet.has(keyOf(x)) : true;
+  const passType = (x: QuizQuestion, types: QType[]) => types.length === 0 || types.includes(x.type);
+  const typePool = quizPool.filter((x) => passType(x, typeFilter)); // 状态 chip 的计数在这个范围内数
+  const statusPool = quizPool.filter((x) => passStatus(x, filter)); // 题型 chip 的计数在这个范围内数
   // 筛选后的导航池（题目本体不变，只影响上一题/下一题与答题卡网格）
-  const navPool =
-    filter === "undo"
-      ? quizPool.filter((x) => !doneMap?.[keyOf(x)])
-      : filter === "wrong"
-        ? quizPool.filter((x) => wrongSet.has(keyOf(x)))
-        : quizPool;
+  const navPool = typePool.filter((x) => passStatus(x, filter));
 
   const select = (id: string) => {
     setTreeOpen(false);
@@ -77,6 +82,7 @@ export default function TheoryLearn({
     setSel(id);
     setQuizIdx(0);
     setFilter("all");
+    setTypeFilter([]);
     setShowPoint(false);
   };
 
@@ -125,6 +131,14 @@ export default function TheoryLearn({
     setQuizIdx(quizPool.findIndex((x) => keyOf(x) === keyOf(navPool[nextPos])));
   };
   const jumpTo = (x: QuizQuestion) => setQuizIdx(quizPool.findIndex((y) => keyOf(y) === keyOf(x)));
+
+  // 切换筛选后当前题被滤掉时，直接落到新池首题；池空则留在原题，答题卡区给出提示
+  const applyFilter = (status: StatusFilter, types: QType[]) => {
+    setFilter(status);
+    setTypeFilter(types);
+    const pool = quizPool.filter((x) => passStatus(x, status) && passType(x, types));
+    if (pool.length && !pool.some((x) => keyOf(x) === keyOf(q))) jumpTo(pool[0]);
+  };
 
   return (
     <div className="flex flex-col gap-4 lg:gap-4.5 p-4 lg:p-7 h-full min-h-0 overflow-y-auto lg:overflow-visible">
@@ -190,7 +204,11 @@ export default function TheoryLearn({
             quizPool={quizPool}
             navPool={navPool}
             filter={filter}
-            onFilter={setFilter}
+            onFilter={(f) => applyFilter(f, typeFilter)}
+            typeFilter={typeFilter}
+            typePool={typePool}
+            statusPool={statusPool}
+            onTypeFilter={(types) => applyFilter(filter, types)}
             qState={qState}
             onPickSingle={pickSingle}
             onToggleMulti={toggleMulti}
@@ -351,6 +369,10 @@ function QuizCard({
   navPool,
   filter,
   onFilter,
+  typeFilter,
+  typePool,
+  statusPool,
+  onTypeFilter,
   qState,
   onPickSingle,
   onToggleMulti,
@@ -370,8 +392,12 @@ function QuizCard({
   total: number;
   quizPool: QuizQuestion[];
   navPool: QuizQuestion[];
-  filter: "all" | "undo" | "wrong";
-  onFilter: (f: "all" | "undo" | "wrong") => void;
+  filter: StatusFilter;
+  onFilter: (f: StatusFilter) => void;
+  typeFilter: QType[];
+  typePool: QuizQuestion[]; // 只按题型筛过的池，状态 chip 在它里面计数
+  statusPool: QuizQuestion[]; // 只按状态筛过的池，题型 chip 在它里面计数
+  onTypeFilter: (types: QType[]) => void;
   qState: QuizState;
   onPickSingle: (letter: string) => void;
   onToggleMulti: (letter: string) => void;
@@ -395,6 +421,21 @@ function QuizCard({
   const revealed = type === "multi" ? !!qState.submitted : qState.picked != null;
   const isRight = (letter: string) => (type === "multi" ? !!right?.includes(letter) : right === letter);
   const keyOf = (x: QuizQuestion) => `${x.type[0]}${x.id}`;
+  // 题型多选：点一下切换选中；三种都选中等于不筛，归一成「全部题型」
+  const toggleType = (t: QType) => {
+    const next = typeFilter.includes(t) ? typeFilter.filter((x) => x !== t) : [...typeFilter, t];
+    return next.length === TYPE_ORDER.length ? [] : next;
+  };
+  // 空池提示按筛选范围措辞：没选题型说「本章」，选了就点名题型
+  const scope = typeFilter.length ? TYPE_ORDER.filter((t) => typeFilter.includes(t)).map((t) => TYPE_LABEL[t]).join("/") : "本章";
+  const emptyText =
+    filter === "undo"
+      ? `${scope}题目已全部刷过——可切回「全部」轮刷，或去全库练习。`
+      : filter === "wrong"
+        ? `${scope}暂无错题记录。`
+        : typeFilter.length
+          ? `本章没有${scope}题。`
+          : "本章暂无例题。";
   return (
     <Card>
       <div ref={quizRef} className="flex flex-wrap items-center justify-between gap-y-2 mb-3 scroll-mt-3">
@@ -426,19 +467,32 @@ function QuizCard({
         </div>
       </div>
 
-      {/* 筛选 + 答题卡：可按状态过滤后自由跳题 */}
-      <div className="flex items-center gap-2 mb-3 flex-wrap">
-        {(
-          [
-            ["all", `全部 ${total}`],
-            ["undo", `只刷未做 ${quizPool.filter((x) => !isDone(x)).length}`],
-            ["wrong", `只刷错题 ${quizPool.filter((x) => isWrong(x)).length}`],
-          ] as const
-        ).map(([k, label]) => (
-          <Chip key={k} active={filter === k} onClick={() => onFilter(k)}>
-            {label}
+      {/* 筛选 + 答题卡：状态（单选）× 题型（多选）叠加后自由跳题；两组 chip 的计数互以对方的选择为范围 */}
+      <div className="flex flex-col gap-2 mb-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          {(
+            [
+              ["all", `全部 ${typePool.length}`],
+              ["undo", `只刷未做 ${typePool.filter((x) => !isDone(x)).length}`],
+              ["wrong", `只刷错题 ${typePool.filter((x) => isWrong(x)).length}`],
+            ] as const
+          ).map(([k, label]) => (
+            <Chip key={k} active={filter === k} onClick={() => onFilter(k)}>
+              {label}
+            </Chip>
+          ))}
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[11px] text-ink3">题型</span>
+          <Chip active={typeFilter.length === 0} onClick={() => onTypeFilter([])}>
+            全部题型
           </Chip>
-        ))}
+          {TYPE_ORDER.map((t) => (
+            <Chip key={t} active={typeFilter.includes(t)} onClick={() => onTypeFilter(toggleType(t))}>
+              {`${TYPE_LABEL[t]} ${statusPool.filter((x) => x.type === t).length}`}
+            </Chip>
+          ))}
+        </div>
       </div>
       {navPool.length > 0 ? (
         <div className="flex flex-wrap gap-1.5 mb-3">
@@ -468,9 +522,7 @@ function QuizCard({
           })}
         </div>
       ) : (
-        <div className="mb-3 px-3 py-2.5 rounded-lg bg-ok-soft text-xs text-ink2">
-          {filter === "undo" ? "本章题目已全部刷过——可切回「全部」轮刷，或去全库练习。" : "本章暂无错题记录。"}
-        </div>
+        <div className="mb-3 px-3 py-2.5 rounded-lg bg-ok-soft text-xs text-ink2">{emptyText}</div>
       )}
 
       <div className="text-[13px] font-medium leading-relaxed text-ink1 mb-3 selectable">
